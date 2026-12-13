@@ -1,10 +1,12 @@
-V2.10k - Llenadora de aceite (Issue #1) - PARTE PLC
+V2.10k - Llenadora de aceite (Issue #1) - PLC + PANTALLA
 
-QUE CAMBIA (solo la logica de 20.Entrada_Botellas; ningun DB ni interfaz):
+QUE CAMBIA (logica de 20.Entrada_Botellas y pantalla 10_Ajuste_Formato; ningun DB ni interfaz):
  - Se quita el aviso A06 "la botella no sale de la entrada (3 aperturas)".
  - Paso a palas: Q8.5 abierto (T_Apertura_Tope), espera antes de avanzar palas (T_Avance_Palas)
    y anticipo de entrada (Pulsos_Anticipo_Entrada), todos por formato. T_Entrada_Botellas y
    T_Transito dejan de usarse.
+ - Pantalla AJUSTE DEL FORMATO: fuera '2a apert. desde/hasta'; 'Apertura Q8.5' pasa a 'Q8.5 abierto (ms)'
+   y 'Avance palas' a 'Espera palas (ms)'. Mismos colores y formas.
 
 COMO SE CARGA:
  1. Cierra TIA Portal.
