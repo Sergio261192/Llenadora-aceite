@@ -29,7 +29,7 @@ Referencia de estilo de enclavamientos: `templates/REF_Enclavamiento_TampoGrande
 2. Cada cambio sigue `docs/WORKFLOW.md`: **Issue → rama → PR → auditoría de ChatGPT → prueba de campo → merge**.
 3. **Nada de pasos manuales en TIA Portal.** Si hay que tocar a mano, la propuesta no vale. Los bloques se entregan como:
    - **XML SimaticML (KOP)** listo para importar, y
-   - **script PowerShell de TIA Openness** para importarlo (el usuario ya está en el grupo "Siemens TIA Openness").
+   - **script PowerShell de TIA Openness** para importarlo (el usuario ya está en el grupo "Siemens TIA Openness"), lanzado con **doble clic en `Generar_Todo.bat`** con TIA cerrado, como en CORBION (Sergio, 13/12/2026: "así para todos los proyectos"). Nunca comandos para pegar.
 4. Si una versión anterior funcionaba en planta, **esa versión es la referencia**. Una versión nueva debe replicar su comportamiento y añadir solo las mejoras pedidas.
 5. Nunca dar por bueno un cambio que no se ha probado en planta: indicar siempre qué hay que comprobar.
 

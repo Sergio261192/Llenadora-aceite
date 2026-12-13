@@ -63,7 +63,9 @@
   - **un sensor de presión común** para el circuito;
   - **válvula antirretorno** instalada: al cerrar los grifos, la presión sube a unos 2 bar;
   - cada grifo cierra cuando alcanza sus pulsos, de forma independiente.
-  - **Pendiente:** si hay válvula de alivio o bypass a depósito, y su tarado.
+  - **Sergio (13/12/2026):** orden del circuito **bomba → sensor de presión → estrangulador → caudalímetro → electroválvula/grifo** (el sensor mide la presión común antes de los dos estranguladores). **No hay válvula de alivio ni retorno a depósito.**
+  - El sensor está en la entrada analógica integrada de la CPU (dirección a confirmar en el export).
+  - Hay báscula para las pesadas.
 
 ### Restricciones del dosificado
 - La regulación de la bomba de Dosificado_FB se mantiene sin cambios.

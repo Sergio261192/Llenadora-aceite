@@ -26,7 +26,7 @@ Estos comentarios no se reportaron a Sergio cuando se publicaron (las revisiones
 - Dosificado: Fase 0 de medida (`tests/FASE0_MEDIDA.md`), después retomar V2.11.
 
 ## 4. Organización
-- **Alinear la estructura del repo con la del proyecto flowpack** cuando Sergio conecte el portátil (no está en GitHub).
+- Estructura flowpack revisada el 13/12 (`docs/REFERENCIA_FLOWPACK.md`): la llenadora ya la sigue. Sin cambios salvo que Sergio pida igualar nombres de pantallas o tablas de variables.
 - **Repo público:** pasar a privado (lleva todo el programa de la máquina).
 - **Acceso de ChatGPT** al repo nuevo para seguir auditando.
 - Los Issues/PR #10–#13 del repo `TIA-PORTAL---AUTOMATION` siguen abiertos: decidir si se cierran con un enlace a este repo.
