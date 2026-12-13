@@ -34,10 +34,10 @@ Responsable de la máquina y autoridad sobre requisitos: **Sergio Soria (SORLIQ)
    - Comentarios con prefijo **[CLAUDE]** o **[CHATGPT]** (misma cuenta de GitHub).
    - Etiquetas: `claude-working`, `needs-audit`, `audit-pass`, `audit-fail`, `needs-sergio`.
 3. **No se carga nada en la máquina sin AUDIT PASS y sin el acuerdo de Sergio.** La carga la decide y la hace Sergio. Claude le da los pasos manuales de carga, nunca descarga en el PLC.
-4. **Nada de pasos manuales en TIA Portal** ("si tengo que hacerlo yo a mano, no lo voy a hacer"). Se entrega:
-   - XML SimaticML (KOP) listo para importar;
-   - script PowerShell de **TIA Openness** que hace copia de seguridad, importa y compila (Sergio está en el grupo "Siemens TIA Openness");
-   - el comando exacto que tiene que pegar en PowerShell.
+4. **Nada de pasos manuales en TIA Portal** ("si tengo que hacerlo yo a mano, no lo voy a hacer"). **Igual que en CORBION y en todos los proyectos de Sergio (13/12/2026): se entrega una carpeta y Sergio solo hace doble clic en `Generar_Todo.bat`**, con TIA cerrado. Nada de comandos para pegar en PowerShell.
+   - La carpeta lleva los XML SimaticML que cambian + `Generar_Todo.bat` + `Generar_Todo.ps1` + `Comun_TIA.ps1` (copiados de `tools/tia/`) + `LEEME.txt`.
+   - `Generar_Todo.ps1` abre el proyecto **sin interfaz**, clasifica los XML por su contenido, hace copia de seguridad, importa (UDT → variables → bloques → compila PLC → HMI → compila HMI) y **guarda solo si no hay errores**. Deja `resultado_<fecha>.txt` con el SHA256 de cada XML.
+   - Para traer el proyecto a Claude: doble clic en `Exportar.bat` (también con TIA cerrado).
 5. **No perder datos de campo.** Contador de botellas, parámetros, formatos y formato activo se conservan siempre (§5).
 6. Tras cada importación, Claude lee `resultado_importacion_*.txt`, corrige errores y sube el log a `evidence/` y al PR, **con el hash de cada XML importado** (pedido por la auditoría).
 7. Indicar siempre qué hay que comprobar en planta. Compilar no es funcionar.
@@ -82,13 +82,11 @@ En el PC de Sergio: proyecto TIA en `Escritorio\Escritorio\Llenadora aceite\TIA 
 
 ## 5. Generar, importar y cargar sin perder datos
 
-1. **Export de la base (Sergio, TIA offline):** `tools/Exportar_Llenadora.ps1` + **instantánea de valores** de todos los DB. Sin instantánea no se genera nada.
+1. **Export de la base:** doble clic en `Escritorio\Export_Llenadora\Exportar.bat` (TIA cerrado). Si el cambio toca DB de datos, además **instantánea de valores** online antes de cargar.
 2. **Generar:** `python3 tools/v2_10i/aplicar_v2_10i.py <export> <salida>` y `aplicar_hmi_v2_10i.py`. Localiza cada red por su título y cada elemento por su operando. Si algo no coincide, se para (no adivina).
 3. **Valores:** `tools/v2_10i/comparar_valores.py` → tabla instantánea frente a entrega. Solo cambian los parámetros nuevos o los pedidos.
 4. **Entregar en** `C:\Users\Rojo_2\Desktop\Export_Llenadora\<paquete>` y **comprobar cada archivo con stage + cmp** (el primer commit al PC a veces llega obsoleto: volver a enviar y verificar).
-5. **Importar (Sergio, TIA offline, Windows PowerShell 5.1):**
-   - Todo: `powershell -ExecutionPolicy Bypass -File .\Importar_V2.10i.ps1`
-   - Parcial: `... -Solo 20.Entrada_Botellas,25.Palas,30.Llenado -SoloPantallas 05_Ajustes_Esclusa`
+5. **Importar (Sergio):** cerrar TIA y doble clic en `Generar_Todo.bat` de la carpeta del paquete. Solo se importa lo que trae la carpeta. (`Importar_V2.10i.ps1` queda como histórico.)
 6. **Cargar (Sergio):** "Software (solo cambios)". En la vista previa solo deben reinicializarse los DB de instancia tocados. Si aparece `DB_Parametros`, `DB_Parametros_Copia`, `DB_Selectores` o `DB_Formatos`: **cancelar** y hacer antes instantánea → "aplicar instantánea como valores de arranque". Después de cargar: cargar formato y MARCHA (homing).
 
 ### Lecciones de TIA Openness (V19, SimaticML v5)

@@ -38,3 +38,4 @@ Lo que Sergio ha pedido a lo largo del proyecto. Las citas entre comillas son te
 ## 13/12/2026 — Issue #3 (dosificado autoajustado)
 - "Otra tarea sería la optimización del programa de llenado para que se auto ajuste según el caudal que esté pasando por los grifos (revisa todas las ideas que plasmamos en esta conversación sobre este tema y pon la tarea al proyecto creado en code)"
 - "En sensor de presión está en la única entrada analógica que tiene la CPU. El orden es bomba, sensor de presión, estrangulador, Caudalimetro y electroválvula/grifo. No hay válvula de retorno. El valor J lo puedes leer en línea. Tengo báscula para pesadas"
+- "quiero que para este proyecto utilices la misma forma de generar proyectos que como lo hemos hecho para el proyecto de corbion, directamente abriendo el archivo.bat. Así para todos los proyectos"
