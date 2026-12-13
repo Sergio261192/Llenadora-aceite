@@ -35,13 +35,11 @@ Lo que Sergio ha pedido a lo largo del proyecto. Las citas entre comillas son te
 - "Crea un nuevo proyecto en Claude CODE que se encargue de la gestión de este proyecto. Dale todos los prompts y contexto resumido que te he enviado en esta conversación para llegar a la versión actual. Ya sabes que es importante seguir la estructura del proyecto flowpack y que el funcionamiento de hasta ahora mismo es ideal. Llama al proyecto Llenadora de aceite"
 - Repo nuevo en GitHub. Estructura: la de la flowpack; si no está disponible, tomarla del portátil cuando esté conectado.
 
-<<<<<<< HEAD
 ## 13/12/2026 — Issue #1 (V2.10k)
 - "Code ya tiene una tarea. Tiene que trabajar en quitar la alarma continua en la pantalla sobre que hay un fallo por no paso de 2/3 botellas (no sé qué significa y la máquina sigue en marcha). También tiene que trabajar en la optimización de los parámetros a modificar para que el paso de botella a las palas sea más rápido y ajustable según formato. Ahora mismo es un lío y no me aclaro cómo ajustar tanto tiempo. Esto es prioritario de hacerlo ya"
 - "Me parece bien la propuesta. Sobre el proyecto, tenemos que estar conectados en línea para cargar los últimos datos de botellas contadas. parámetros, etc"
-=======
+
 ## 13/12/2026 — Issue #3 (dosificado autoajustado)
 - "Otra tarea sería la optimización del programa de llenado para que se auto ajuste según el caudal que esté pasando por los grifos (revisa todas las ideas que plasmamos en esta conversación sobre este tema y pon la tarea al proyecto creado en code)"
 - "En sensor de presión está en la única entrada analógica que tiene la CPU. El orden es bomba, sensor de presión, estrangulador, Caudalimetro y electroválvula/grifo. No hay válvula de retorno. El valor J lo puedes leer en línea. Tengo báscula para pesadas"
 - "quiero que para este proyecto utilices la misma forma de generar proyectos que como lo hemos hecho para el proyecto de corbion, directamente abriendo el archivo.bat. Así para todos los proyectos"
->>>>>>> main
