@@ -25,6 +25,9 @@
 ## Dosificado (LLENADORA-001)
 - En pausa. V2.11 (dosis en ml, cierre por caudal) diseñada pero con FAIL de auditoría; no cargada. Próximo paso: Fase 0 de medida (`tests/FASE0_MEDIDA.md`).
 
+## En curso
+- **V2.10k** (Issue #1, prioritaria): quitar A06 y simplificar los tiempos de paso a palas. Paquete PLC en `changes/V2.10k/paquete/` (generado sobre la V2.10j). Pendiente: auditoría, export de pantallas para los textos del HMI, importación y carga por Sergio.
+
 ## Próxima acción
 1. Sergio: pasar el repo a privado y dar acceso de escritura a Claude (app de GitHub).
 2. Alinear la estructura con la de la flowpack cuando el portátil esté conectado.

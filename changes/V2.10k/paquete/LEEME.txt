@@ -1,0 +1,20 @@
+V2.10k - Llenadora de aceite (Issue #1)
+
+QUE CAMBIA (solo la logica de 20.Entrada_Botellas):
+ - Se quita el aviso A06 "la botella no sale de la entrada (3 aperturas)".
+ - Paso a palas con 3 ajustes por formato: Tiempo Q8.5 abierto (T_Apertura_Tope),
+   Espera antes de avanzar palas (T_Avance_Palas) y Anticipo de entrada (Pulsos_Anticipo_Entrada).
+   T_Entrada_Botellas y T_Transito dejan de usarse (no hacian nada con los valores actuales).
+ - Ningun DB ni interfaz cambia: no se reinicializa nada (contador, parametros y formatos se conservan).
+
+PASOS:
+ 1. TIA online con la CPU: instantanea de todos los DB (seguridad). Pasar a offline.
+ 2. PowerShell en esta carpeta:
+      powershell -ExecutionPolicy Bypass -File .\Importar_V2.10i.ps1 -Solo 20.Entrada_Botellas
+    (hace copia de seguridad de 20 en Backup_<fecha>, importa y compila)
+ 3. Mandar a Claude el resultado_importacion_*.txt.
+ 4. Cargar "Software (solo cambios)". En la vista previa NO debe salir ningun DB a reinicializar.
+    Si sale alguno: CANCELAR y avisar.
+
+PRUEBAS: A06 no aparece; produccion al mismo ritmo con los valores actuales; bajar poco a poco
+T_Avance_Palas y T_Apertura_Tope; subir anticipo si palas llega tarde; cargar otro formato.
