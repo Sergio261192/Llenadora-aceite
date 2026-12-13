@@ -74,7 +74,9 @@ Responsable de la máquina y autoridad sobre requisitos: **Sergio Soria (SORLIQ)
 | `evidence/` | Exports, diffs y logs reales de importación/compilación |
 | `docs/` | Normas, flujo de trabajo y protocolo de auditoría |
 
-**Pendiente:** alinear la estructura con la del proyecto **flowpack** cuando Sergio conecte el portátil (`OPEN_QUESTIONS.md`).
+Estructura de referencia de la flowpack: `docs/REFERENCIA_FLOWPACK.md`.
+
+En el PC de Sergio: proyecto TIA en `Escritorio\Escritorio\Llenadora aceite\TIA PORTAL V19\Llenadora_06_11_2026`; exports y paquetes en `Escritorio\Export_Llenadora`.
 
 ---
 
