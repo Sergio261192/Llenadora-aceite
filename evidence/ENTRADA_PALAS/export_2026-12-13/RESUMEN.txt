@@ -1,0 +1,4 @@
+﻿Proyecto: C:\Users\Rojo_2\Desktop\Escritorio\Llenadora aceite\TIA PORTAL V19\Llenadora_06_11_2026\Llenadora_06_11_2026.ap19  Fecha: 2026-12-13 12:12
+      [Information]  No block was compiled. All blocks are up-to-date.
+PLC_1: Success - 0 errores, 0 avisos
+Avisos: 0

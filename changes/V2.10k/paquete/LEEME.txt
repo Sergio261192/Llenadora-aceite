@@ -1,0 +1,20 @@
+V2.10k - Llenadora de aceite (Issue #1) - PLC + PANTALLA
+
+QUE CAMBIA (logica de 20.Entrada_Botellas y pantalla 10_Ajuste_Formato; ningun DB ni interfaz):
+ - Se quita el aviso A06 "la botella no sale de la entrada (3 aperturas)".
+ - Paso a palas: Q8.5 abierto (T_Apertura_Tope), espera antes de avanzar palas (T_Avance_Palas)
+   y anticipo de entrada (Pulsos_Anticipo_Entrada), todos por formato. T_Entrada_Botellas y
+   T_Transito dejan de usarse.
+ - Pantalla AJUSTE DEL FORMATO: fuera '2a apert. desde/hasta'; 'Apertura Q8.5' pasa a 'Q8.5 abierto (ms)'
+   y 'Avance palas' a 'Espera palas (ms)'. Mismos colores y formas.
+
+COMO SE CARGA:
+ 1. Cierra TIA Portal.
+ 2. Doble clic en Generar_Todo.bat. Abre el proyecto Llenadora_06_11_2026 sin interfaz,
+    hace copia de seguridad, importa, compila y guarda SOLO si no hay errores.
+ 3. Manda a Claude el resultado_<fecha>.txt que deja en esta carpeta.
+ 4. En la maquina (online): instantanea de los DB por seguridad y carga "Software (solo cambios)".
+    En la vista previa no debe salir ningun DB a reinicializar; si sale alguno, CANCELA y avisa.
+
+PRUEBAS: A06 no aparece; mismo ritmo con los valores actuales; bajar poco a poco T_Avance_Palas y
+T_Apertura_Tope; subir el anticipo si palas llega tarde; cargar otro formato.
