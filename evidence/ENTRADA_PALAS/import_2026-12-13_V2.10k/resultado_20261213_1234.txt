@@ -1,0 +1,18 @@
+﻿Generar_Todo  2026-12-13 12:34  Proyecto: C:\Users\Rojo_2\Desktop\Escritorio\Llenadora aceite\TIA PORTAL V19\Llenadora_06_11_2026\Llenadora_06_11_2026.ap19  Paquete: C:\Users\Rojo_2\Desktop\Export_Llenadora\V2.10k
+
+Archivos (SHA256):
+  Pantalla  10_Ajuste_Formato            AC5A52B5F4D63E0B18A02C9FAB0436F1D15EC65FAD85C339113930057C5B337B
+  Bloque    20.Entrada_Botellas          CB7F051447A317216B0B186E89ECC5753548D9165788661E90D32DFFBDDCDCA5
+Copia de seguridad: C:\Users\Rojo_2\Desktop\Export_Llenadora\V2.10k\Backup_20261213_1234
+
+Compilacion:
+        [Information] Network 5 Number of updated calls in network ENTRADA DE BOTELLAS (Q8.4 TOPE DE COLA + Q8.5 TOPE DE PASO): 1.
+PLC_1: Success - 0 errores, 0 avisos
+  [Information] HMI_1 Time stamp: 12/13/2026 11:36:08 AM - the device uses 285458 bytes of maximum 10485632 bytes.
+    [Information]  Software compilation started.
+    [Information]  Number of tags used: 177.
+    [Information]  Number of PowerTags used: 183
+    [Information]  108412 bytes used for fonts.
+    [Information]  Software compilation completed (device version: 17.0.0.0).
+HMI_RT_1: Success - 0 errores, 0 avisos
+OK: proyecto guardado. NO se ha cargado nada en el PLC.

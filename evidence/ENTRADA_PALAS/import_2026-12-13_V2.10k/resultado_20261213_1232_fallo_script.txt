@@ -1,0 +1,8 @@
+﻿Generar_Todo  2026-12-13 12:32  Proyecto: C:\Users\Rojo_2\Desktop\Escritorio\Llenadora aceite\TIA PORTAL V19\Llenadora_06_11_2026\Llenadora_06_11_2026.ap19  Paquete: C:\Users\Rojo_2\Desktop\Export_Llenadora\V2.10k
+
+Archivos (SHA256):
+  Pantalla  10_Ajuste_Formato            AC5A52B5F4D63E0B18A02C9FAB0436F1D15EC65FAD85C339113930057C5B337B
+  Bloque    20.Entrada_Botellas          CB7F051447A317216B0B186E89ECC5753548D9165788661E90D32DFFBDDCDCA5
+Copia de seguridad: C:\Users\Rojo_2\Desktop\Export_Llenadora\V2.10k\Backup_20261213_1232
+FALLO: Error en la invocación del método porque [Siemens.Engineering.SW.Blocks.FB] no contiene ningún método llamado 'Import'.
+NO se ha guardado nada (el proyecto queda como estaba).

@@ -26,7 +26,7 @@
 - En pausa. V2.11 (dosis en ml, cierre por caudal) diseñada pero con FAIL de auditoría; no cargada. Próximo paso: Fase 0 de medida (`tests/FASE0_MEDIDA.md`).
 
 ## En curso
-- **V2.10k** (Issue #1, prioritaria): quitar A06 y simplificar los tiempos de paso a palas. Paquete PLC en `changes/V2.10k/paquete/` (generado sobre la V2.10j). Pendiente: auditoría, export de pantallas para los textos del HMI, importación y carga por Sergio.
+- **V2.10k** (Issue #1, prioritaria): quitar A06 y simplificar los tiempos de paso a palas. Paquete PLC en `changes/V2.10k/paquete/` (generado sobre la V2.10j). PLC + pantalla 10_Ajuste_Formato. **Importado y compilado el 13/12 12:34 con Generar_Todo.bat (PLC 0/0, HMI 0/0), proyecto guardado.** Pendiente: auditoría y carga en máquina por Sergio.
 
 ## Próxima acción
 1. Sergio: pasar el repo a privado y dar acceso de escritura a Claude (app de GitHub).
