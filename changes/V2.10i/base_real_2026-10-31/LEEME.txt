@@ -1,0 +1,28 @@
+V2.10i - Paquete de importacion (Issue #12 / PR #13)
+Generado sobre tu export real del 31/10/2026 11:04 (Llenadora_31_10_2026).
+El codigo de tu PLC era identico al que se audito; solo cambiaban los datos.
+
+IMPORTANTE: todavia NO esta aprobado para cargar en la maquina (falta la auditoria final de ChatGPT con el
+resultado de la compilacion). Este paquete es para IMPORTAR Y COMPILAR en una COPIA del proyecto.
+
+PASOS
+1. En TIA: abre Llenadora_31_10_2026 y haz "Guardar como" (p. ej. Llenadora_V2.10i_prueba). OFFLINE.
+2. Windows PowerShell 5.1, en esta carpeta:
+     powershell -ExecutionPolicy Bypass -File .\Importar_V2.10i.ps1
+   Escribe el nombre del proyecto para confirmar. El script:
+     - guarda una copia de seguridad de todo lo que sustituye (carpeta Backup_<fecha>)
+     - importa UDT_Parametros, DB_Parametros, DB_Parametros_Copia, DB_Selectores, 01, 10, 20, 25, 30, 40, 50,
+       la tabla HMI Tags_LlenadoraV2, las pantallas 00_Principal, 03_Menu, 05_Ajustes_Esclusa, 11_Llenado (nueva)
+       y la lista de textos TL_Alarmas
+     - compila PLC y HMI
+     - NO carga nada en el PLC ni en el panel
+3. Pasame el archivo resultado_importacion_V2.10i.txt que deja en esta carpeta.
+4. Avisos de bit del HMI: si en la vista de avisos no aparecen A09 (Al_1_8 "Llenado deshabilitado") y A16
+   (Al_1_15 "Entrada interrumpida: hacer VACIADO"), hay que anadir esas 2 lineas a mano en Avisos HMI >
+   Avisos de bit (mismo patron que A15). Es lo unico que no se puede importar con el script.
+
+VALORES: VALORES_instantanea_vs_entrega.md. Solo cambian los 3 parametros nuevos (Precarga_On=0,
+Vel_Aprox_M2=1, Pulsos_Aprox_M2=0 -> la ENTRADA y el INDEXADO de palas funcionan como hoy) y T_Inercia_M1 = 500 ms.
+Aunque esos 3 esten a 0, SI cambian: inicio de llenado con FC1, proteccion Llenadas, arranque de M1 al cerrar
+grifos (LiberarM1), seguridad FC4 solo en el avance de palas (3 s + comprobación con M1; T_Acumulacion_Max = 3 s), PARO = parada controlada, home al cargar formato, LLENADO ON/OFF, A09/A16.
+DB_Formatos (tus 14 formatos) NO se toca.

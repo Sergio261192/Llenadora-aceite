@@ -1,0 +1,63 @@
+##### 50.Salidas
+[Temp] Permitido:Bool, SrcHoming:Bool, SrcIndexado:Bool, SrcVaciado:Bool, SrcJog:Bool, M2_Conflicto:Bool, M2_Orden:Bool, EV1_Orden:Bool, EV2_Orden:Bool, M3_Orden:Bool, M2_Vel:Int
+[Return] Ret_Val:Void
+
+--- Red 1: BARRERA MAESTRA
+    // Con seta, alarma bloqueante (ya en el ciclo en que se detecta), ALARMA o EMERGENCIA todas las salidas y bits de velocidad a 0 en este ciclo.
+  #Permitido := "DB_IO".E.SetaOK AND NOT "M_Alarmas_Maquina_N1" AND ("DB_Marcha_Maquina".Estado <> 90) AND ("DB_Marcha_Maquina".Estado <> 99)
+
+--- Red 2: FUENTES DE M2 (UNA SOLA A LA VEZ)
+    // Cada fuente solo vale en su estado. Dos o más a la vez: M2 no arranca y alarma A13.
+  #SrcHoming := "DB_Homing_Encoder".M2_Homing AND ("DB_Marcha_Maquina".Estado == 10)
+  #SrcIndexado := "DB_Palas".M2_Mover AND "DB_Marcha_Maquina".PosicionarPalas AND NOT "DB_Llenado".BloquearTransportes
+  #SrcVaciado := "DB_Marcha_Maquina".Vaciando AND ("DB_Marcha_Maquina".Estado == 50)
+  #SrcJog := "DB_Ajuste_Formatos".Jog AND "DB_Marcha_Maquina".ModoAjuste AND ("DB_Marcha_Maquina".Estado == 0)
+  #M2_Conflicto := (#SrcHoming AND #SrcIndexado OR #SrcHoming AND #SrcVaciado OR #SrcHoming AND #SrcJog OR #SrcIndexado AND #SrcVaciado OR #SrcIndexado AND #SrcJog OR #SrcVaciado AND #SrcJog)
+  "DB_IO".S.M2_Conflicto := (#SrcHoming AND #SrcIndexado OR #SrcHoming AND #SrcVaciado OR #SrcHoming AND #SrcJog OR #SrcIndexado AND #SrcVaciado OR #SrcIndexado AND #SrcJog OR #SrcVaciado AND #SrcJog)
+  #M2_Orden := (#SrcHoming OR #SrcIndexado OR #SrcVaciado OR #SrcJog) AND NOT #M2_Conflicto
+  Move Move#102: en=1, in=0, out1=#M2_Vel
+  Move Move#104: en=#SrcHoming, in="DB_Homing_Encoder".M2_VelHoming, out1=#M2_Vel
+  Move Move#106: en=#SrcIndexado, in="DB_Palas".M2_Vel, out1=#M2_Vel
+  Move Move#108: en=#SrcVaciado, in="DB_Parametros".P.Vel_Vaciado, out1=#M2_Vel
+  Move Move#110: en=#SrcJog, in="DB_Parametros".P.Vel_Jog, out1=#M2_Vel
+
+--- Red 3: M2, GRIFOS Y BOMBA
+    // M2 nunca con un grifo pedido; grifos solo con M2 parado (y cerrado el grifo sin botella); bomba solo con un grifo abierto. Purga = bomba código 4.
+  #EV1_Orden := ("DB_Llenado".EV1 OR "DB_Ajuste_Formatos".Purga)
+  #EV2_Orden := ("DB_Llenado".EV2 OR "DB_Ajuste_Formatos".Purga)
+  #M3_Orden := ("DB_Llenado".Bomba OR "DB_Ajuste_Formatos".Purga)
+  "DB_IO".S.M2_Marcha := #M2_Orden AND #Permitido AND NOT #EV1_Orden AND NOT #EV2_Orden
+  Move Move#84: en="DB_IO".S.M2_Marcha, in=#M2_Vel, out1="DB_IO".S.M2_Vel
+  Move Move#86: en=NOT "DB_IO".S.M2_Marcha, in=0, out1="DB_IO".S.M2_Vel
+  "DB_IO".S.EV_Grifo1 := #EV1_Orden AND #Permitido AND NOT "DB_IO".S.M2_Marcha
+  "DB_IO".S.EV_Grifo2 := #EV2_Orden AND #Permitido AND NOT "DB_IO".S.M2_Marcha
+  "DB_IO".S.M3_Marcha := (#M3_Orden AND #Permitido AND "DB_IO".S.EV_Grifo1 OR #M3_Orden AND #Permitido AND "DB_IO".S.EV_Grifo2)
+  "DB_IO".S.M3_B0 := "DB_IO".S.M3_Marcha AND NOT "DB_Ajuste_Formatos".Purga AND "DB_Llenado".VelBomba0
+  "DB_IO".S.M3_B1 := "DB_IO".S.M3_Marcha AND NOT "DB_Ajuste_Formatos".Purga AND "DB_Llenado".VelBomba1
+  "DB_IO".S.M3_B2 := ("DB_IO".S.M3_Marcha AND "DB_Ajuste_Formatos".Purga OR "DB_IO".S.M3_Marcha AND "DB_Llenado".VelBomba2)
+
+--- Red 4: TOPES Y CINTA DE ENTRADA M1
+    // Q8.5 (paso a palas) = orden Tope. Q8.4 (cola) según Modo_Tope_Cola (1: = Retener, instalación actual; 2: = NOT Retener; 0: siempre 0). Q8.5 solo abre con Q8.4 reteniendo. M1 en 10..50, parada durante el llenado, en la pausa de cierre del tope y sin botellas.
+  "DB_IO".S.Tope_Paso := "DB_Entrada_Botellas".Tope AND #Permitido
+  "DB_IO".S.Tope_Cola := (#Permitido AND ("DB_Parametros".P.Modo_Tope_Cola == 1) AND "DB_Entrada_Botellas".Retener OR #Permitido AND ("DB_Parametros".P.Modo_Tope_Cola == 2) AND NOT "DB_Entrada_Botellas".Retener)
+  "DB_IO".S.M1_Marcha := ("DB_Marcha_Maquina".M1_Marcha AND NOT "DB_Llenado".BloquearTransportes AND NOT "DB_Entrada_Botellas".EsperaBotellas OR "DB_Marcha_Maquina".M1_Marcha AND NOT "DB_Llenado".BloquearTransportes AND "DB_Llenado".Evacuando OR "DB_Marcha_Maquina".M1_Marcha AND NOT "DB_Llenado".BloquearTransportes AND "DB_Palas".Cargadas AND NOT "DB_Palas".ListoLlenar) AND #Permitido
+  Move Move#66: en="DB_IO".S.M1_Marcha, in="DB_Parametros".P.Vel_M1, out1="DB_IO".S.M1_Vel
+  Move Move#68: en=NOT "DB_IO".S.M1_Marcha, in=0, out1="DB_IO".S.M1_Vel
+
+--- Red 5: SALIDAS FÍSICAS
+  "S_MOTOR_M1_ENTRADA" := "DB_IO".S.M1_Marcha
+  "S_MOTOR_M2_PALAS" := "DB_IO".S.M2_Marcha
+  "S_MOTOR_M3_BOMBA" := "DB_IO".S.M3_Marcha
+  "S_EV_GRIFO_1" := "DB_IO".S.EV_Grifo1
+  "S_EV_GRIFO_2" := "DB_IO".S.EV_Grifo2
+  "S_EV_TOPE_PASO" := "DB_IO".S.Tope_Paso
+  "S_EV_TOPE_COLA" := "DB_IO".S.Tope_Cola
+  "S_M3_VEL_BIT_0" := "DB_IO".S.M3_B0
+  "S_M3_VEL_BIT_1" := "DB_IO".S.M3_B1
+  "S_M3_VEL_BIT_2" := "DB_IO".S.M3_B2
+
+--- Red 6: VELOCIDAD M1
+  CALL 90.Codigo_Velocidad CALL 90.Codigo_Velocidad#25: en=1, Codigo="DB_IO".S.M1_Vel, B0="S_M1_VEL_BIT_0", B1="S_M1_VEL_BIT_1", B2="S_M1_VEL_BIT_2"
+
+--- Red 7: VELOCIDAD M2
+  CALL 90.Codigo_Velocidad CALL 90.Codigo_Velocidad#25: en=1, Codigo="DB_IO".S.M2_Vel, B0="S_M2_VEL_BIT_0", B1="S_M2_VEL_BIT_1", B2="S_M2_VEL_BIT_2"

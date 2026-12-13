@@ -1,0 +1,87 @@
+##### 10.Marcha_Maquina
+[Static] Estado:Int, Produccion:Bool, PosicionarPalas:Bool, OrdenHoming:Bool, Vaciando:Bool, M1_Marcha:Bool, BorrarHome:Bool, ModoAjuste:Bool, ResetP:Bool, MarchaPulso:Bool, VolverAParada:Bool, ErrorHoming:Bool, JogHecho:Bool, MemMarcha:Bool, MemParo:Bool, MemReset:Bool, MemVaciado:Bool, ParoAcum:Bool, RearmeAcum:Bool, TON_Homing:TON_TIME, TON_Vaciado:TON_TIME
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[Temp] PasoIni:Int, ParoP:Bool, VaciadoP:Bool, PuedeArrancar:Bool
+
+--- Red 1: ÓRDENES (1 CICLO) Y CONSUMO DE LOS BOTONES DEL HMI
+    // Pulsador físico o botón del HMI. El PLC borra los botones de pulso del HMI tras leerlos.
+  PBox PBox#43: in=("DB_IO".E.PB_Marcha OR "DB_Selectores".P_Marcha), bit=#MemMarcha
+  #MarchaPulso := P(("DB_IO".E.PB_Marcha OR "DB_Selectores".P_Marcha) ; mem #MemMarcha)
+  PBox PBox#48: in=("DB_IO".E.PB_Paro OR "DB_Selectores".P_Paro), bit=#MemParo
+  #ParoP := P(("DB_IO".E.PB_Paro OR "DB_Selectores".P_Paro) ; mem #MemParo)
+  PBox PBox#53: in=("DB_IO".E.PB_Reset OR "DB_Selectores".P_Reset), bit=#MemReset
+  #ResetP := P(("DB_IO".E.PB_Reset OR "DB_Selectores".P_Reset) ; mem #MemReset)
+  PBox PBox#56: in="DB_Selectores".P_Vaciado, bit=#MemVaciado
+  #VaciadoP := P("DB_Selectores".P_Vaciado ; mem #MemVaciado)
+  "DB_Selectores".P_Marcha R [1]
+  "DB_Selectores".P_Paro R [1]
+  "DB_Selectores".P_Reset R [1]
+  "DB_Selectores".P_Vaciado R [1]
+
+--- Red 2: ESTADO AL EMPEZAR EL CICLO, TIEMPOS Y MODO AJUSTE
+    // Modo ajuste solo en PARADA con el llenado en reposo.
+  Move Move#43: en=1, in=#Estado, out1=#PasoIni
+  TON #TON_Homing: IN=(#PasoIni == 10), PT="DB_Parametros".P.T_Timeout_Homing
+  #ErrorHoming := #TON_Homing.Q
+  TON #TON_Vaciado: IN=(#PasoIni == 50), PT="DB_Parametros".P.T_Vaciado
+  #ModoAjuste := "DB_Selectores".Sel_Modo_Ajuste AND (#PasoIni == 0) AND "DB_Llenado".Reposo
+  #PuedeArrancar := (#PasoIni == 0) AND NOT "M_Alarmas_Maquina_N1" AND ("DB_Llenado".Paso == 0) AND NOT "DB_Entrada_Botellas".LoteTerminado
+
+--- Red 3: DESDE PARADA (0)
+    // MARCHA sin referencia → HOMING (desde ajuste, vuelve luego a PARADA); con referencia → POSICIONANDO; VACIADO → 50.
+  Move Move#46: en=#PuedeArrancar AND #MarchaPulso AND NOT "DB_Homing_Encoder".HomeOK, in=10, out1=#Estado
+  #VolverAParada S [#PuedeArrancar AND #MarchaPulso AND NOT "DB_Homing_Encoder".HomeOK AND #ModoAjuste]
+  Move Move#56: en=#PuedeArrancar AND #MarchaPulso AND "DB_Homing_Encoder".HomeOK AND NOT #ModoAjuste, in=20, out1=#Estado
+  Move Move#60: en=#PuedeArrancar AND #VaciadoP AND NOT #ModoAjuste, in=50, out1=#Estado
+  #VolverAParada S [#PuedeArrancar AND #VaciadoP AND NOT #ModoAjuste]
+
+--- Red 4: DESDE HOMING (10) Y POSICIONANDO (20)
+    // PARO en 10 o 20 → PARADA (va el último: tiene prioridad).
+  Move Move#50: en=(#PasoIni == 10) AND "DB_Homing_Encoder".HomeOK AND NOT #VolverAParada, in=20, out1=#Estado
+  Move Move#54: en=(#PasoIni == 10) AND "DB_Homing_Encoder".HomeOK AND #VolverAParada, in=0, out1=#Estado
+  #VolverAParada R [(#PasoIni == 10) AND "DB_Homing_Encoder".HomeOK AND #VolverAParada]
+  Move Move#58: en=(#PasoIni == 20) AND "DB_Palas".EnPosicion, in=30, out1=#Estado
+  Move Move#63: en=((#PasoIni == 10) OR (#PasoIni == 20)) AND #ParoP, in=0, out1=#Estado
+  #VolverAParada R [((#PasoIni == 10) OR (#PasoIni == 20)) AND #ParoP]
+
+--- Red 5: DESDE PRODUCCIÓN (30) Y PARANDO (40)
+    // Como V1: PARO sin llenado → PARADA al momento (se conservan referencia y botellas cargadas); PARO con llenado → termina la dosis y para. Salida acumulada (A12): parada normal al terminar el ciclo (llenado en reposo, palas quieto en posición, sin botella entrando); se rearranca con MARCHA.
+  Move Move#86: en=(#PasoIni == 30) AND #ParoP AND "DB_Llenado".Reposo, in=0, out1=#Estado
+  Move Move#90: en=(#PasoIni == 30) AND #ParoP AND NOT "DB_Llenado".Reposo, in=40, out1=#Estado
+  Move Move#93: en=(#PasoIni == 40) AND ("DB_Llenado".Paso == 0), in=0, out1=#Estado
+  #ParoAcum S [(#PasoIni == 30) AND "DB_Llenado".PausaAcum]
+  Move Move#103: en=#ParoAcum AND (#PasoIni == 30) AND "DB_Llenado".Reposo AND NOT "DB_Palas".M2_Mover AND ("DB_Entrada_Botellas".Paso == 0) AND NOT "DB_Entrada_Botellas".Tope, in=0, out1=#Estado
+  #ParoAcum R [#ParoAcum AND (#PasoIni == 30) AND "DB_Llenado".Reposo AND NOT "DB_Palas".M2_Mover AND ("DB_Entrada_Botellas".Paso == 0) AND NOT "DB_Entrada_Botellas".Tope]
+  #RearmeAcum S [#ParoAcum AND (#PasoIni == 30) AND "DB_Llenado".Reposo AND NOT "DB_Palas".M2_Mover AND ("DB_Entrada_Botellas".Paso == 0) AND NOT "DB_Entrada_Botellas".Tope]
+  #ParoAcum R [(#PasoIni <> 30)]
+  Move Move#114: en=(#PasoIni == 30) AND "DB_Entrada_Botellas".LoteTerminado AND "DB_Llenado".Reposo AND NOT "DB_Palas".M2_Mover AND ("DB_Entrada_Botellas".Paso == 0) AND NOT "DB_Entrada_Botellas".Tope, in=0, out1=#Estado
+  Move Move#122: en=#RearmeAcum AND #PuedeArrancar AND NOT #ParoP AND NOT #ResetP AND NOT "DB_Llenado".PausaAcum AND "DB_Homing_Encoder".HomeOK AND NOT #ModoAjuste, in=20, out1=#Estado
+  #RearmeAcum R [#RearmeAcum AND #PuedeArrancar AND NOT #ParoP AND NOT #ResetP AND NOT "DB_Llenado".PausaAcum AND "DB_Homing_Encoder".HomeOK AND NOT #ModoAjuste]
+  #RearmeAcum R [(#ParoP OR #ResetP OR "M_Alarmas_Maquina_N1" OR #ModoAjuste)]
+
+--- Red 6: DESDE VACIADO (50)
+    // Fin del vaciado → HOMING (siempre se rehace); PARO → PARADA sin referencia.
+  Move Move#34: en=(#PasoIni == 50) AND #TON_Vaciado.Q, in=10, out1=#Estado
+  Move Move#37: en=(#PasoIni == 50) AND #ParoP, in=0, out1=#Estado
+  #VolverAParada R [(#PasoIni == 50) AND #ParoP]
+
+--- Red 7: ALARMA (90) Y EMERGENCIA (99)
+    // Rearme con las alarmas borradas (y la seta liberada). Alarma bloqueante → 90; seta → 99 (máxima prioridad, va la última).
+  Move Move#46: en=(#PasoIni == 90) AND NOT "M_Alarmas_Maquina_N1", in=0, out1=#Estado
+  Move Move#50: en=(#PasoIni == 99) AND "DB_IO".E.SetaOK AND NOT "M_Alarmas_Maquina_N1", in=0, out1=#Estado
+  Move Move#54: en=(#PasoIni <> 90) AND (#PasoIni <> 99) AND "M_Alarmas_Maquina_N1", in=90, out1=#Estado
+  #VolverAParada R [(#PasoIni <> 90) AND (#PasoIni <> 99) AND "M_Alarmas_Maquina_N1"]
+  Move Move#57: en=NOT "DB_IO".E.SetaOK, in=99, out1=#Estado
+  #VolverAParada R [NOT "DB_IO".E.SetaOK]
+
+--- Red 8: SEÑALES DE ESTADO PARA EL RESTO DE BLOQUES
+    // Sobre el estado ya actualizado. Pérdida de referencia: emergencia, vaciado, alarma de encoder/palas (A03..A05) o jog en ajuste al salir del modo.
+  #Produccion := (#Estado == 30)
+  #PosicionarPalas := ((#Estado == 20) OR (#Estado == 30) OR (#Estado == 40))
+  #OrdenHoming := (#Estado == 10)
+  #Vaciando := (#Estado == 50)
+  #M1_Marcha := ((#Estado == 10) OR (#Estado == 20) OR (#Estado == 30) OR (#Estado == 40) OR (#Estado == 50))
+  #BorrarHome := ((#Estado == 99) OR (#Estado == 50) OR (#Estado == 90) AND "Al_1_2" OR (#Estado == 90) AND "Al_1_3" OR (#Estado == 90) AND "Al_1_4" OR NOT #ModoAjuste AND #JogHecho)
+  #JogHecho S ["DB_Ajuste_Formatos".Jog]
+  #JogHecho R [NOT #ModoAjuste]

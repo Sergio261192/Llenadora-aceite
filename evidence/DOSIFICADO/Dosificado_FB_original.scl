@@ -1,0 +1,551 @@
+FUNCTION_BLOCK "Dosificado_FB"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      Start : Bool;   // inicio de ciclo
+      Mode : Int;   // selección de grifos
+      Reset : Bool;   // reset de sistema
+      P1 : DInt;   // contador de pulsos
+      P2 : DInt;   // contador de pulsos
+      N1 : DInt;   // consigna de dosificación
+      N2 : DInt;   // consigna de dosificación
+      CycleTime : Real;   // tiempo de ciclo
+      Emergencia : Bool;
+      TCloseDelay1 : Time;
+      TCloseDelay2 : Time;
+   END_VAR
+   VAR_OUTPUT
+      DO1 : Bool;   // control de velocidad 1
+      DO2 : Bool;   // control de velocidad 2
+      DO3 : Bool;   // control de velocidad 3
+      Valve1 : Bool;   // control válvula 1
+      Valve2 : Bool;   // control válvula 2
+      RunPump : Bool;   // control bomba
+      Alarm : Bool;   // Alarma
+      CicloCompletado : Bool;
+   END_VAR
+   VAR
+      Start_Old : Bool;   // memoria detección flanco inicio ciclo
+      State : Int;   // estado de la máquina
+      P1_Offset : Real;   // memoria pulsos en contador 1
+      P2_Offset : Real;   // memoria pulsos en contador 2
+      P1_rel : Real;   // pulsos acumulados
+      P2_rel : Real;   // pulsos acumulados
+      P1_rel_REAL : Real;   // pulsos acumulados reales (ml)
+      P2_rel_REAL : Real;   // pulsos acumulados reales (ml)
+      P1_rel_old : Real;   // histórico pulsos acumulados
+      P2_rel_old : Real;   // histórico pulsos acumulados
+      P1_rel_old_REAL : Real;   // histórico pulsos acumulados reales (ml)
+      P2_rel_old_REAL : Real;   // histórico pulsos acumulados reales (ml)
+      N1_REAL : Real;   // litros a dosificar (aproximados)
+      N2_REAL : Real;   // litros a dosificar (aproximados)
+      E1 : Real;   // diferencia consigna/contador pulsos
+      E2 : Real;   // diferencia consigna/contador pulsos
+      E : Real;   // diferencia más restrictiva
+      EC : Real;   // diferencia compensada
+      Q1 : Real;   // caudal filtrado
+      Q2 : Real;   // caudal filtrado
+      Q1_raw : Real;   // caudal instantáneo
+      Q2_raw : Real;   // caudal instantáneo
+      Videal : Real;   // velocidad deseada
+      Vactual : Real;   // velocidad actual
+      Step : Int;   // nivel discreto de velocidad actual
+      Step_old : Int;   // nivel discreto de velocidad anterior
+      Preclose1 : Bool;   // grifo 1 aproximandose a cierre
+      Preclose2 : Bool;   // grifo 2 aproximandose a cierre
+      Valve1_cmd : Bool;   // control válvula 1 interna
+      Valve2_cmd : Bool;   // control válvula 2 interna
+      LowFlow1 : Bool;   //  detección de fallo caudal 1
+      LowFlow2 : Bool;   //  detección de fallo caudal 2
+      MARGEN : Real;   // margen de seguridad
+      FactorReduccion : Real;   // factor reducción según grifos abiertos
+      PumpCmd : Bool;   // control bomba interna
+      Fail1 : Bool;   // fallo de caudal 1
+      Fail2 : Bool;   // fallo de caudal 2
+      TimeoutFill : Bool;   // tiempo llenado fuera rango
+      Tau : Real;   // contante tiempo de filtro - elevar con ruido
+      alpha : Real;
+      SensorFault : Bool;   // fallo lectura pulsos
+      J : Real := 0.0;   // inercia estimada - 3.0
+      TauV : Real;
+      alphaV : Real;
+      DeltaVmax_up : Real;
+      DeltaVmax_down : Real;
+      Delta : Real;
+      Vactual_old : Real;
+      Step_float : Real;
+      N_ref : Real;
+      OffsetPreclose : Real;
+      UmbralStep1 : Real;
+      Close1_Pending : Bool;
+      Close2_Pending : Bool;
+      RunPump_Old : Bool;
+   END_VAR
+   VAR_TEMP
+      Temp_Apertura : Bool;   // salida temporizador apertura válvulas
+      Temp_Cierre : Bool;   // salida temporizador cierre válvulas
+      LowFlowEnable : Bool;
+      CloseDelay1_Done : Bool;
+      CloseDelay2_Done : Bool;
+   END_VAR
+   VAR CONSTANT
+      K : Real := 2.8;   // ganancia del control - 0.8
+      Td : Real := 0.02;   // tiempo dinámico - 0.02
+      Vstep : Real := 7.142857;   // tamaño de cada escalón
+   END_VAR
+
+BEGIN
+//Control de dosificador volumétrico de 2 canales con regulación de caudal, pre-cierre dinámico y diagnóstico de fallos.
+
+//Mide pulsos de dos contadores (P1, P2)
+//Calcula caudal (Q1,Q2)
+//Regula velocidad de bomba (DO1, DO2, DO3
+//Cierra válvulas con anticipación (inercia)
+//Detecta fallos (caudal, sensores, timeout)
+
+// =======================
+//CONDICIONES INICIALES
+//// =======================
+
+// Parámetros estáticos — ajustar en puesta en marcha:
+//   #J    := 3.0;    // Pulsos de anticipación de cierre (FIJO — medir empíricamente)
+//   #TCloseDelay := T#0MS;     // Retardo fino de cierre — ajuste subfraccionario de pulsos
+//                              // A step1 (2 l/min = 33 ml/s): 1 pulso ≈ 210 ms
+//                              // Ejemplos: T#50MS ≈ 1.6 ml | T#100MS ≈ 3.3 ml | T#200MS ≈ 6.6 ml
+
+//   #K    := 0.8;    // Ganancia proporcional del regulador
+//   #Td   := 0.02;   // Ganancia derivativa (predicción de inercia)
+//   #Vstep            // Tamaño de cada escalón de velocidad (Vmax / 7)
+//   
+// PROCEDIMIENTO DE AJUSTE:
+//   1. Poner J=0 y TCloseDelay=T#0MS → medir pulsos sobredispensados → ese valor es J
+//   2. Con J ajustado, afinar con TCloseDelay en pasos de 20ms hasta volumen exacto
+
+// =======================
+//INICIO CICLO -> CAPTURA OFFSET
+//// =======================
+
+
+IF #Start AND NOT #Start_Old THEN           //Detecta flanco de subida de Start (inicio de ciclo)
+    #P1_Offset := DINT_TO_REAL(#P1);        //Guarda valor inicial de contadores
+    #P2_Offset := DINT_TO_REAL(#P2);
+    
+    #P1_rel_old := 0.0;                    //Reinicia históricos de pulsos relativos
+    #P2_rel_old := 0.0;
+END_IF;
+
+#Start_Old := #Start;                //Memoria para detectar flanco  
+
+// =======================
+// PARÁMETROS ADAPTATIVOS — se recalculan cada scan según consigna activa
+// J es FIJO porque el cierre siempre ocurre a step 1 (misma velocidad → misma inercia)
+// UmbralStep1 y OffsetPreclose son dinámicos porque dependen del tamaño del envase
+// =======================
+
+// Consigna de referencia para cálculo de parámetros adaptativos
+// Usa N1 como canal principal. Si N1=0 usa N2.
+
+IF DINT_TO_REAL(#N1) > 0.0 THEN
+    #N_ref := DINT_TO_REAL(#N1);
+ELSE
+    #N_ref := DINT_TO_REAL(#N2);
+END_IF;
+
+// J FIJO — pulsos de anticipación de cierre
+// La inercia es constante porque siempre se cierra a step 1 (2 l/min)
+// Determinar empíricamente: poner J=0, medir pulsos post-cierre → ese valor es J
+// Rango típico: 2–5 pulsos a 2 l/min con válvulas de cierre rápido
+// *** AJUSTAR EN PUESTA EN MARCHA ***
+// #J := 3.0;   // declarar como variable estática en el bloque
+
+// Umbral de reducción a step 1: 15% de la consigna, entre 6 y 30 pulsos
+// Con 40p  →  6 pulsos (mínimo)
+// Con 75p  → 11 pulsos
+// Con 200p → 30 pulsos (techo)
+// Con 800p → 30 pulsos (techo)
+
+#UmbralStep1 := REAL_TO_INT(
+                            MIN(IN1 := MAX(IN1 := #N_ref * 0.05, IN2 := 6.0),
+                                IN2 := 10.0));
+
+// Offset de pre-cierre: 5% de la consigna, entre 1 y 5 pulsos
+// Determina cuánto antes del punto de cierre se activa la reducción de velocidad
+// Con 40p  → 2 pulsos  |  Con 800p → 5 pulsos (techo)
+
+#OffsetPreclose := MIN(IN1 := MAX(IN1 := #N_ref * 0.05, IN2 := 1.0), IN2 := 5.0);
+
+
+// =======================
+//RESET COMPLETO
+// =======================
+
+IF #Emergencia THEN
+    #State := 0;
+    #PumpCmd := FALSE;
+    #Valve1_cmd := FALSE;
+    #Valve2_cmd := FALSE;
+    #DO1 := FALSE;
+    #DO2 := FALSE;
+    #DO3 := FALSE;
+    #Vactual := 0.0;
+    #Vactual_old := 0.0;
+    #Close1_Pending := FALSE;
+    #Close2_Pending := FALSE;
+END_IF;
+
+
+IF #Reset THEN                       //Reinicio manual del sistema
+    #State := 0;
+    #Alarm := FALSE;
+    #Fail1 := FALSE;
+    #Fail2 := FALSE;
+    #TimeoutFill := FALSE;
+    #Step := 0;
+    #Step_old := 0;
+    #Vactual := 0;
+    #Vactual_old := 0.0;
+    #Close1_Pending := FALSE;
+    #Close2_Pending := FALSE;
+END_IF;
+
+// =======================
+//CALCULO DE PULSOS RELATIVOS
+// =======================
+
+#P1_rel := DINT_TO_REAL(#P1) - #P1_Offset;        //Pulsos acumulados desde inicio
+#P2_rel := DINT_TO_REAL(#P2) - #P2_Offset;
+
+#P1_rel_REAL := #P1_rel * 7.0;         //Conversión a unidades reales (7 ml/pulso)
+#P2_rel_REAL := #P2_rel * 7.0;
+
+// =======================
+// CAUDAL
+// =======================
+
+#Tau := 0.2;                                                          // Constante de filtro 200 ms
+#alpha := #CycleTime / (#Tau + #CycleTime);                           //Coeficiente de filtro exponencial (dependiente del tiempo)
+
+IF #CycleTime > 0.001 THEN
+    #Q1_raw := (#P1_rel_REAL - #P1_rel_old_REAL) / #CycleTime;        //Caudal instantáneo
+    #Q2_raw := (#P2_rel_REAL - #P2_rel_old_REAL) / #CycleTime;
+    
+    #Q1 := #Q1 + #alpha * (#Q1_raw - #Q1);                              //Filtro paso bajo (suaviza ruido)
+    #Q2 := #Q2 + #alpha * (#Q2_raw - #Q2);
+END_IF;
+
+#P1_rel_old := #P1_rel;
+#P2_rel_old := #P2_rel;
+
+#P1_rel_old_REAL := #P1_rel_REAL;
+#P2_rel_old_REAL := #P2_rel_REAL;
+
+// =======================
+//VALIDACIÓN SENSORES
+// =======================
+
+#SensorFault := (#P1 < 0) OR (#P2 < 0);              //Detecta valores inválidos de pulsos
+
+// =======================
+// GESTIÓN DE FALLOS
+// =======================
+
+"Timer_FillTimeOut".TON(IN := (#State = 2),               //Si el llenado tarda demasiado → fallo
+                        PT := T#20S,
+                        Q => #TimeoutFill);
+
+IF #TimeoutFill THEN
+    #State := 5;
+END_IF;
+
+// Fallo por falta de caudal (solo activo tras retardo de arranque)
+
+"IEC_Timer_T_fail1DB".TON(IN := #Valve1_cmd AND #LowFlow1,    //Válvula abierta pero sin flujo → fallo
+                          PT := T#1S,
+                          Q => #Fail1);
+
+"IEC_Timer_t_fail2DB".TON(IN := #Valve2_cmd AND #LowFlow2,
+                          PT := T#1S,
+                          Q => #Fail2);
+
+#Alarm := #Fail1 OR #Fail2 OR #TimeoutFill OR #SensorFault;   //Agrupa todos los fallos
+
+IF #Alarm THEN                                                //Prioridad absoluta → estado de fallo
+    #State := 5;
+END_IF;
+
+// =======================
+// MÁQUINA DE ESTADOS
+// =======================
+
+CASE #State OF
+        
+        // =======================
+    0: // PARO
+        // =======================
+        
+        #Valve1_cmd := FALSE;                 //Sistema en reposo
+        #Valve2_cmd := FALSE;
+        #PumpCmd := FALSE;
+        #DO1 := FALSE;
+        #DO2 := FALSE;
+        #DO3 := FALSE;
+        #Step := 0;
+        #Vactual := 0.0;
+        #Vactual_old := 0.0;
+        #Close1_Pending := FALSE;
+        #Close2_Pending := FALSE;
+        
+        IF #Start AND NOT #Alarm THEN                        //Inicio de ciclo
+            #State := 1;
+            #Step_old := 0;
+        END_IF;
+        
+        
+        // =======================
+    1: // PREAPERTURA
+        // =======================
+        
+        #Valve1_cmd := (#Mode = 0 OR #Mode = 1);       //Selección de válvulas según modo
+        #Valve2_cmd := (#Mode = 0 OR #Mode = 2);
+        
+        "Dosificado_Apertura".TON(IN := (#State = 1),     //Tiempo mínimo antes de arrancar bomba
+                                  PT := T#10MS,
+                                  Q => #Temp_Apertura);
+        
+        
+        
+        IF #Temp_Apertura THEN
+            #PumpCmd := TRUE;
+            #State := 2;
+        END_IF;
+        
+        
+    2: // LLENADO
+        
+        #E1 := DINT_TO_REAL(#N1) - #P1_rel;         // Error canal 1: pulsos que faltan
+        #E2 := DINT_TO_REAL(#N2) - #P2_rel;         // Error canal 2: pulsos que faltan
+        
+        // -------------------------------------------------------
+        // DETECCIÓN DE BAJO CAUDAL
+        // Inhibida los primeros 500ms para evitar falso fallo en arranque
+        // -------------------------------------------------------
+        
+        "Timer_LowFlowEnable".TON(IN := (#State = 2),
+                                  PT := T#500MS,
+                                  Q => #LowFlowEnable);
+        
+        #LowFlow1 := #LowFlowEnable AND (#Q1 < 0.04);                               //Detección de bajo caudal (posible fallo)
+        #LowFlow2 := #LowFlowEnable AND (#Q2 < 0.04);
+        
+        // -------------------------------------------------------
+        // PRE-CIERRE DINÁMICO
+        // OffsetPreclose = 5% de N, entre 1 y 5 pulsos
+        // Se activa cuando E < J + predicción - offset
+        // -------------------------------------------------------
+        #Preclose1 := #Valve1_cmd AND (#E1 < (#J + #Td * #Vactual - #OffsetPreclose));
+        #Preclose2 := #Valve2_cmd AND (#E2 < (#J + #Td * #Vactual - #OffsetPreclose));
+        
+        
+        // -------------------------------------------------------
+        // REDUCCIÓN DE VELOCIDAD EN PRE-CIERRE
+        // -------------------------------------------------------
+        
+        IF #Preclose1 AND #Preclose2 THEN
+            #FactorReduccion := 0.55;   // Dos canales en pre-cierre — reducción moderada
+        ELSIF #Preclose1 OR #Preclose2 THEN
+            #FactorReduccion := 0.40;   // Un solo canal en pre-cierre — reducción más agresiva
+        ELSE
+            #FactorReduccion := 0.7;    // Ninguno en pre-cierre — velocidad normal
+        END_IF;
+        
+        // -------------------------------------------------------
+        // CONTROL GLOBAL — usa el canal más cercano al fin
+        // -------------------------------------------------------
+        
+        IF #Valve1_cmd AND #Valve2_cmd THEN
+            #E := MIN(IN1 := #E1, IN2 := #E2);
+        ELSIF #Valve1_cmd THEN
+            #E := #E1;
+        ELSIF #Valve2_cmd THEN
+            #E := #E2;
+        ELSE
+            #E := 0.0;
+        END_IF;
+        
+        #EC := LIMIT(MN := -10.0, IN := #E - (#J + #Td * #Vactual), MX := 200.0);
+        #Videal := #K * #EC * #FactorReduccion - 0.15 * #Vactual;
+        
+        IF (#Preclose1 OR #Preclose2) AND (#Videal > #Vactual) THEN
+            #Videal := #Vactual;        // Congela aceleración en zona de pre-cierre
+        END_IF;
+        
+        #Videal := LIMIT(MN := 0.0, IN := #Videal, MX := 50.0);
+        
+        // -------------------------------------------------------
+        // VARIADOR — filtro de rampa con límites de slew rate
+        // DeltaVmax_up bajo para no saturar rampa del variador (1s)
+        // -------------------------------------------------------
+        
+        #TauV := 0.5;
+        #alphaV := #CycleTime / (#TauV + #CycleTime);
+        #DeltaVmax_up := 0.2;      // Subida muy suave (variador tiene rampa 1s)
+        #DeltaVmax_down := 1.5;    // Bajada más rápida (variador ya suaviza)
+        
+        
+        #Vactual := #Vactual + #alphaV * (#Videal - #Vactual);
+        #Delta := #Vactual - #Vactual_old;
+        
+        IF #Delta > #DeltaVmax_up THEN
+            #Vactual := #Vactual_old + #DeltaVmax_up;
+        ELSIF #Delta < - #DeltaVmax_down THEN
+            #Vactual := #Vactual_old - #DeltaVmax_down;
+        END_IF;
+        
+        #Vactual_old := #Vactual;
+        
+        // -------------------------------------------------------
+        // STEP — codificación binaria de velocidad (0–7)
+        // -------------------------------------------------------
+        
+        IF #Vstep > 0.0 THEN
+            #Step_float := #Vactual / #Vstep;
+            #Step := REAL_TO_INT(#Step_float);
+            #Step := LIMIT(MN := 0, IN := #Step, MX := 7);
+        ELSE
+            #Step := 0;
+        END_IF;
+        
+        // Últimos pulsos → step 1 (umbral dinámico: 15% de N, entre 6 y 30)
+        // *** MODIFICADO ***: se añade "Valve_cmd AND" en cada condición.
+        // Antes, una vez un canal cruzaba el umbral, su Ex se quedaba por
+        // debajo de UmbralStep1 para siempre (aunque la válvula ya estuviera
+        // cerrada), forzando Step=1 el resto del ciclo aunque al otro canal
+        // le quedaran muchos pulsos. Al exigir que la válvula de ESE canal
+        // siga abierta, el forzado a velocidad mínima solo actúa mientras el
+        // canal en cuestión está realmente a punto de cerrar; en cuanto cierra,
+        // dejamos de mirar su Ex y la ley de control (más arriba) puede volver
+        // a subir la velocidad si al canal restante le queda mucho recorrido.
+        
+        IF (#Valve1_cmd AND #E1 <= #UmbralStep1) OR (#Valve2_cmd AND #E2 <= #UmbralStep1) THEN
+            #Step := 1;
+        END_IF;
+        
+        #DO1 := (#Step AND 1) <> 0;
+        #DO2 := (#Step AND 2) <> 0;
+        #DO3 := (#Step AND 4) <> 0;
+        
+        // -------------------------------------------------------
+        // CIERRE INDEPENDIENTE POR CANAL CON RETARDO FINO
+        // J      → anticipa el cierre por pulsos enteros
+        // TCloseDelay → retardo adicional para ajuste subfraccionario
+        //
+        // Flujo: E <= J → marca cierre pendiente → timer → cierra válvula
+        // -------------------------------------------------------
+        
+        // -------------------------------------------------------
+        // CIERRE CANAL 1 CON RETARDO FINO
+        // -------------------------------------------------------
+        IF #Valve1_cmd AND #E1 <= #J AND NOT #Close1_Pending THEN
+            #Close1_Pending := TRUE;
+        END_IF;
+        
+        "Timer_CloseDelay1".TON(IN := #Close1_Pending,
+                                PT := #TCloseDelay1,
+                                Q => #CloseDelay1_Done);
+        
+        IF #CloseDelay1_Done THEN
+            #Valve1_cmd := FALSE;
+            #Close1_Pending := FALSE;
+        END_IF;
+        
+        // -------------------------------------------------------
+        // CIERRE CANAL 2 CON RETARDO FINO
+        // -------------------------------------------------------
+        IF #Valve2_cmd AND #E2 <= #J AND NOT #Close2_Pending THEN
+            #Close2_Pending := TRUE;
+        END_IF;
+        
+        "Timer_CloseDelay2".TON(IN := #Close2_Pending,
+                                PT := #TCloseDelay2,
+                                Q => #CloseDelay2_Done);
+        
+        IF #CloseDelay2_Done THEN
+            #Valve2_cmd := FALSE;
+            #Close2_Pending := FALSE;
+        END_IF;
+        
+        
+        IF (NOT #Valve1_cmd) AND (NOT #Valve2_cmd) THEN
+            #PumpCmd := FALSE;
+            #State := 3;
+        END_IF;
+        
+        // =======================
+    3: // POST-CIERRE
+        // =======================
+        
+        "Dosificado_Cierre".TON(IN := (#State = 3),                   //Tiempo de estabilización tras cierre
+                                PT := T#0MS,
+                                Q => #Temp_Cierre);
+        
+        IF #Temp_Cierre THEN
+            #Valve1_cmd := FALSE;
+            #Valve2_cmd := FALSE;
+            #DO1 := FALSE;
+            #DO2 := FALSE;
+            #DO3 := FALSE;
+            #Step := 0;
+            #Vactual := 0.0;
+            #Vactual_old := 0.0;
+            #LowFlow1 := FALSE;
+            #LowFlow2 := FALSE;
+            #State := 4;
+            #Close1_Pending := FALSE;
+            #Close2_Pending := FALSE;
+        END_IF;
+        
+        // =======================
+    4: // POST-CICLO
+        // =======================
+        
+        
+        IF NOT #Start THEN
+            #State := 0;
+        END_IF;
+        
+        // =======================
+    5: // FALLO
+        // =======================
+        
+        #Valve1_cmd := FALSE;                       //Parada segura
+        #Valve2_cmd := FALSE;
+        #PumpCmd := FALSE;
+        #Step := 0;
+        #Vactual := 0;
+        #DO1 := FALSE;
+        #DO2 := FALSE;
+        #DO3 := FALSE;
+        #LowFlow1 := FALSE;
+        #LowFlow2 := FALSE;
+        #Close1_Pending := FALSE;
+        #Close2_Pending := FALSE;
+        
+        IF #Reset THEN                              //Reset manual
+            #State := 0;
+        END_IF;
+        
+END_CASE;
+
+
+// =======================
+// SALIDAS FÍSICAS
+// =======================
+
+#Valve1 := #Valve1_cmd;                          //Separación lógica / hardware
+#Valve2 := #Valve2_cmd;
+#RunPump := #PumpCmd;
+
+#CicloCompletado := #RunPump_Old AND NOT #RunPump AND NOT #Alarm;
+#RunPump_Old := #RunPump;
+END_FUNCTION_BLOCK
+

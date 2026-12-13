@@ -1,0 +1,17 @@
+﻿Proyecto: Llenadora_06_11_2026  Fecha: 2026-11-06 20:07  Copia: C:\Users\Rojo_2\Desktop\Export_Llenadora\V2.10i_importar\Backup_20261106_2007
+        [Information] Network 3 Number of updated calls in network MARCHA MÁQUINA (ESTADO GENERAL): 1.
+        [Information] Network 5 Number of updated calls in network ENTRADA DE BOTELLAS (Q8.4 TOPE DE COLA + Q8.5 TOPE DE PASO): 1.
+        [Information] Network 6 Number of updated calls in network POSICIONADO DE PALAS: 1.
+        [Information] Network 7 Number of updated calls in network LLENADO (INCLUYE Dosificado_FB): 1.
+        [Information] Network 8 Number of updated calls in network AJUSTE, FORMATOS Y WATCHDOG DEL PANEL: 1.
+        [Information] Network 9 Number of updated calls in network ALARMAS: 1.
+        [Information] Network 10 Number of updated calls in network SALIDAS: 1.
+PLC_1: Success - 0 errores, 0 avisos
+  [Information] HMI_1 Time stamp: 11/6/2026 7:07:44 PM - the device uses 295662 bytes of maximum 10485632 bytes.
+    [Information]  Software compilation started.
+    [Information]  Compilation mode was switched from "Compile changes" to "Compile all".
+    [Information]  Number of tags used: 184.
+    [Information]  Number of PowerTags used: 184
+    [Information]  108412 bytes used for fonts.
+    [Information]  Software compilation completed (device version: 17.0.0.0).
+HMI_RT_1: Success - 0 errores, 0 avisos

@@ -1,0 +1,220 @@
+﻿FUNCTION_BLOCK "Registro_Fase0"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+// FASE 0 (Issue #10): registrador de diagnóstico del final de cada llenado. SOLO LEE: no escribe nada que use la máquina.
+// Por cada llenado guarda, por grifo: los 12 últimos pulsos del caudalímetro antes de la orden de cierre
+// (ms respecto al cierre, step de la bomba y presión en bruto en cada pulso), la presión al cerrar, la presión
+// máxima después, los pulsos que llegan después de cerrar (hasta 4, en 1,5 s), el instante del cierre del otro
+// grifo, P_rel al cerrar y al final, y del llenado: nº, formato, pulsos de dosis, modo de grifos, J y ciclo máximo.
+// 30 registros en anillo (Num indica el orden). Se leen con instantánea + export, como los valores de planta.
+   VAR_INPUT
+      Borrar : Bool;   // TRUE un ciclo: borra todos los registros
+   END_VAR
+   VAR
+      Reloj {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;   // base de tiempo de 1 ms (vuelve a 0 cada hora)
+      Ahora : DInt;   // ms acumulados desde el arranque (no vuelve a 0)
+      RelojAnt : DInt;
+      CicloMax : DInt;   // ciclo máximo durante el llenado (ms)
+      Idx : Int := 1;   // registro donde se escribe el siguiente llenado
+      Num : DInt;   // nº de llenados registrados desde el último borrado
+      Grabando : Bool;
+      ActivoAnt : Bool;
+      TFin : DInt;   // instante del último cierre (ms)
+      W : Array[1..2] of Struct   // trabajo del llenado en curso, por grifo
+         Abierto : Bool;
+         Cerrado : Bool;
+         CntAnt : DInt;
+         NPul : Int;
+         Pos : Int;
+         T : Array[1..12] of DInt;
+         Paso : Array[1..12] of Int;
+         P : Array[1..12] of Int;
+         TCierre : DInt;
+         PCierre : Int;
+         PMaxPost : Int;
+         NPost : Int;
+         TPost : Array[1..4] of DInt;
+         PrelCierre : Real;
+      END_STRUCT;
+      Reg : Array[1..30] of Struct   // registros (orden: Num)
+         Num : DInt;
+         Formato : Int;
+         PulsosDosis1 : DInt;
+         PulsosDosis2 : DInt;
+         Modo : Int;
+         J : Real;
+         CicloMax_ms : DInt;
+         G : Array[1..2] of Struct
+            NPul : Int;   // pulsos guardados (hasta 12), del más antiguo al más reciente
+            T : Array[1..12] of DInt;   // ms respecto a la orden de cierre (negativo = antes)
+            Paso : Array[1..12] of Int;   // step de la bomba en ese pulso
+            P : Array[1..12] of Int;   // presión en bruto en ese pulso
+            PCierre : Int;   // presión en bruto al cerrar
+            PMaxPost : Int;   // presión máxima en bruto en los 1,5 s posteriores al cierre
+            TOtroCierre : DInt;   // ms del cierre del otro grifo respecto a este (0 = no hubo)
+            NPost : Int;   // pulsos después del cierre (en 1,5 s)
+            TPost : Array[1..4] of DInt;   // ms de esos pulsos respecto al cierre
+            PrelCierre : Real;   // Dosificado_DB.Px_rel al cerrar
+            PrelFinal : Real;   // Dosificado_DB.Px_rel al final del registro
+         END_STRUCT;
+      END_STRUCT;
+   END_VAR
+   VAR_TEMP
+      i : Int;
+      k : Int;
+      n : Int;
+      d : DInt;
+      Act : DInt;
+      Cnt : DInt;
+      Ev : Bool;
+      Activo : Bool;
+      Paso : Int;
+      Pr : Int;
+      Inicio : Bool;
+      m : Int;
+   END_VAR
+
+BEGIN
+// ---------- Reloj de 1 ms
+#Reloj(IN := NOT #Reloj.Q, PT := T#1H);
+#Act := TIME_TO_DINT(#Reloj.ET);
+IF #Act >= #RelojAnt THEN
+    #d := #Act - #RelojAnt;
+ELSE
+    #d := #Act;
+END_IF;
+#RelojAnt := #Act;
+#Ahora := #Ahora + #d;
+IF #Grabando AND (#d > #CicloMax) THEN
+    #CicloMax := #d;
+END_IF;
+
+// ---------- Borrado
+IF #Borrar THEN
+    FOR #i := 1 TO 30 DO
+        #Reg[#i].Num := 0;
+    END_FOR;
+    #Num := 0;
+    #Idx := 1;
+    #Grabando := FALSE;
+END_IF;
+
+// ---------- Señales (solo lectura)
+#Paso := 0;
+IF "DB_Llenado".VelBomba0 THEN #Paso := #Paso + 1; END_IF;
+IF "DB_Llenado".VelBomba1 THEN #Paso := #Paso + 2; END_IF;
+IF "DB_Llenado".VelBomba2 THEN #Paso := #Paso + 4; END_IF;
+#Pr := "E_PRESION_BRUTO";
+#Activo := "DB_IO".S.EV_Grifo1 OR "DB_IO".S.EV_Grifo2;
+#Inicio := #Activo AND NOT #ActivoAnt;
+
+// ---------- Fin: sin EV abiertas desde hace 1,5 s, o empieza otro llenado → se guarda el registro
+IF #Grabando AND ((NOT #Activo AND (#Ahora - #TFin >= 1500)) OR #Inicio) THEN
+    #Num := #Num + 1;
+    #Reg[#Idx].Num := #Num;
+    #Reg[#Idx].Formato := "DB_Parametros".P.Formato_Activo;
+    #Reg[#Idx].PulsosDosis1 := "DB_Parametros".P.Pulsos_Dosis_1;
+    #Reg[#Idx].PulsosDosis2 := "DB_Parametros".P.Pulsos_Dosis_2;
+    #Reg[#Idx].Modo := "Dosificado_DB".Mode;
+    #Reg[#Idx].J := "Dosificado_DB".J;
+    #Reg[#Idx].CicloMax_ms := #CicloMax;
+    FOR #i := 1 TO 2 DO
+        #Reg[#Idx].G[#i].NPul := 0;
+        IF #W[#i].Cerrado THEN
+            // pulsos del más antiguo al más reciente, en ms respecto al cierre
+            #n := #W[#i].NPul;
+            FOR #k := 1 TO #n DO
+                #m := (#W[#i].Pos - #n + #k + 23) MOD 12 + 1;
+                #Reg[#Idx].G[#i].T[#k] := #W[#i].T[#m] - #W[#i].TCierre;
+                #Reg[#Idx].G[#i].Paso[#k] := #W[#i].Paso[#m];
+                #Reg[#Idx].G[#i].P[#k] := #W[#i].P[#m];
+            END_FOR;
+            #Reg[#Idx].G[#i].NPul := #n;
+            #Reg[#Idx].G[#i].PCierre := #W[#i].PCierre;
+            #Reg[#Idx].G[#i].PMaxPost := #W[#i].PMaxPost;
+            #Reg[#Idx].G[#i].NPost := #W[#i].NPost;
+            FOR #k := 1 TO 4 DO
+                #Reg[#Idx].G[#i].TPost[#k] := #W[#i].TPost[#k];
+            END_FOR;
+            IF #W[3 - #i].Cerrado THEN
+                #Reg[#Idx].G[#i].TOtroCierre := #W[3 - #i].TCierre - #W[#i].TCierre;
+            ELSE
+                #Reg[#Idx].G[#i].TOtroCierre := 0;
+            END_IF;
+            #Reg[#Idx].G[#i].PrelCierre := #W[#i].PrelCierre;
+        END_IF;
+    END_FOR;
+    #Reg[#Idx].G[1].PrelFinal := "Dosificado_DB".P1_rel;
+    #Reg[#Idx].G[2].PrelFinal := "Dosificado_DB".P2_rel;
+    #Idx := #Idx MOD 30 + 1;
+    #Grabando := FALSE;
+END_IF;
+
+// ---------- Inicio de llenado (sube alguna EV)
+IF #Inicio THEN
+    FOR #i := 1 TO 2 DO
+        #W[#i].Abierto := FALSE;
+        #W[#i].Cerrado := FALSE;
+        #W[#i].NPul := 0;
+        #W[#i].Pos := 0;
+        #W[#i].NPost := 0;
+        #W[#i].PMaxPost := 0;
+        #W[#i].TCierre := 0;
+        #W[#i].PCierre := 0;
+        #W[#i].PrelCierre := 0.0;
+    END_FOR;
+    #W[1].CntAnt := "DB_IO".E.Caudal1;
+    #W[2].CntAnt := "DB_IO".E.Caudal2;
+    #CicloMax := 0;
+    #Grabando := TRUE;
+END_IF;
+#ActivoAnt := #Activo;
+
+IF #Grabando THEN
+    FOR #i := 1 TO 2 DO
+        IF #i = 1 THEN
+            #Cnt := "DB_IO".E.Caudal1;
+            #Ev := "DB_IO".S.EV_Grifo1;
+        ELSE
+            #Cnt := "DB_IO".E.Caudal2;
+            #Ev := "DB_IO".S.EV_Grifo2;
+        END_IF;
+        IF #Ev THEN
+            #W[#i].Abierto := TRUE;
+        END_IF;
+        // pulsos nuevos (como mucho 3 por ciclo se registran por separado)
+        #n := DINT_TO_INT(LIMIT(MN := 0, IN := #Cnt - #W[#i].CntAnt, MX := 3));
+        #W[#i].CntAnt := #Cnt;
+        FOR #k := 1 TO #n DO
+            IF NOT #W[#i].Cerrado THEN
+                #W[#i].Pos := #W[#i].Pos MOD 12 + 1;
+                #W[#i].T[#W[#i].Pos] := #Ahora;
+                #W[#i].Paso[#W[#i].Pos] := #Paso;
+                #W[#i].P[#W[#i].Pos] := #Pr;
+                IF #W[#i].NPul < 12 THEN
+                    #W[#i].NPul := #W[#i].NPul + 1;
+                END_IF;
+            ELSIF (#W[#i].NPost < 4) AND (#Ahora - #W[#i].TCierre <= 1500) THEN
+                #W[#i].NPost := #W[#i].NPost + 1;
+                #W[#i].TPost[#W[#i].NPost] := #Ahora - #W[#i].TCierre;
+            END_IF;
+        END_FOR;
+        // orden de cierre (cae la EV)
+        IF #W[#i].Abierto AND NOT #Ev AND NOT #W[#i].Cerrado THEN
+            #W[#i].Cerrado := TRUE;
+            #W[#i].TCierre := #Ahora;
+            #W[#i].PCierre := #Pr;
+            IF #i = 1 THEN
+                #W[#i].PrelCierre := "Dosificado_DB".P1_rel;
+            ELSE
+                #W[#i].PrelCierre := "Dosificado_DB".P2_rel;
+            END_IF;
+            #TFin := #Ahora;
+        END_IF;
+        IF #W[#i].Cerrado AND (#Ahora - #W[#i].TCierre <= 1500) AND (#Pr > #W[#i].PMaxPost) THEN
+            #W[#i].PMaxPost := #Pr;
+        END_IF;
+    END_FOR;
+
+END_IF;
+END_FUNCTION_BLOCK

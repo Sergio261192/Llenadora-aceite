@@ -1,0 +1,9 @@
+##### 90.Codigo_Velocidad
+[Input] Codigo:Int
+[Output] B0:Bool, B1:Bool, B2:Bool
+[Return] Ret_Val:Void
+
+--- Red 1: BITS DE VELOCIDAD
+  #B0 := ((#Codigo == 1) OR (#Codigo == 3) OR (#Codigo == 5) OR (#Codigo == 7))
+  #B1 := ((#Codigo == 2) OR (#Codigo == 3) OR (#Codigo == 6) OR (#Codigo == 7))
+  #B2 := ((#Codigo == 4) OR (#Codigo == 5) OR (#Codigo == 6) OR (#Codigo == 7))

@@ -1,0 +1,9 @@
+##### 60.Proteger_Parametros
+[Temp] Libre:Bool
+[Return] Ret_Val:Void
+
+--- Red 1: COPIA O RESTAURACIÓN DE TODOS LOS PARÁMETROS
+    // Un solo MOVE de la estructura completa UDT_Parametros.
+  #Libre := (("DB_Marcha_Maquina".Estado == 0) OR ("DB_Marcha_Maquina".Estado == 90))
+  Move Move#37: en=#Libre, in="DB_Parametros".P, out1="DB_Parametros_Copia".P
+  Move Move#39: en=NOT #Libre, in="DB_Parametros_Copia".P, out1="DB_Parametros".P

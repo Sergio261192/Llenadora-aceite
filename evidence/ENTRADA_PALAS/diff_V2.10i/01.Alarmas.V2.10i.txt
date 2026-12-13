@@ -1,0 +1,76 @@
+##### 01.Alarmas
+[Static] PrimeraAlarma:Int
+[Temp] ParamMal:Bool, DobleTol:DInt, SobrepasoMasTol:DInt, DobleErrMax:DInt, Primera:Int, LimiteEntrada:DInt
+
+--- Red 1: VALIDACIÓN DE PARÁMETROS (A10 = Al_1_9)
+    // Impide arrancar con valores imposibles: hueco > 2 tolerancias y > sobrepaso + tolerancia; dosis > 0; tiempos > 0; la 2ª apertura cabe en la ventana; velocidades 1..7; modo Q8.4 0..2; watchdog 300 ms..5 s; timeout de homing mayor que filtro y búsqueda lenta.
+  Add Add#137: en=1, in1="DB_Parametros".P.Tolerancia_Hueco, in2="DB_Parametros".P.Tolerancia_Hueco, out=#DobleTol
+  Add Add#138: en=1, in1="DB_Parametros".P.Sobrepaso_Max, in2="DB_Parametros".P.Tolerancia_Hueco, out=#SobrepasoMasTol
+  Add Add#139: en=1, in1="DB_Parametros".P.Error_Max_Vuelta, in2="DB_Parametros".P.Error_Max_Vuelta, out=#DobleErrMax
+  #ParamMal := (("DB_Parametros".P.Tolerancia_Hueco <= 0) OR ("DB_Parametros".P.Pulsos_Anticipo_Entrada >= "DB_Parametros".P.Pulsos_Por_Hueco) OR (#DobleErrMax >= "DB_Parametros".P.Pulsos_Por_Hueco) OR ("DB_Parametros".P.T_Entrada_Botellas >= "DB_Parametros".P.T_Transito) OR ("DB_Parametros".P.Modo_Tope_Cola < 0) OR ("DB_Parametros".P.Modo_Tope_Cola > 2) OR ("DB_Parametros".P.Vel_M1 < 1) OR ("DB_Parametros".P.Vel_M1 > 7) OR ("DB_Parametros".P.Vel_M2 < 1) OR ("DB_Parametros".P.Vel_M2 > 7) OR ("DB_Parametros".P.Vel_Homing < 1) OR (#DobleTol >= "DB_Parametros".P.Pulsos_Por_Hueco) OR ("DB_Parametros".P.Vel_Homing > 7) OR ("DB_Parametros".P.Vel_Homing_Lenta < 1) OR ("DB_Parametros".P.Vel_Homing_Lenta > 7) OR ("DB_Parametros".P.Vel_Vaciado < 1) OR ("DB_Parametros".P.Vel_Vaciado > 7) OR ("DB_Parametros".P.Vel_Jog < 1) OR ("DB_Parametros".P.Vel_Jog > 7) OR ("DB_Parametros".P.T_Ventana_Encoder <= T#0MS) OR ("DB_Parametros".P.T_Max_Indexado <= T#0MS) OR ("DB_Parametros".P.T_Asentar <= T#0MS) OR (#SobrepasoMasTol >= "DB_Parametros".P.Pulsos_Por_Hueco) OR ("DB_Parametros".P.T_Espera_Grifos <= T#0MS) OR ("DB_Parametros".P.T_Espera_Botella_2 <= T#0MS) OR ("DB_Parametros".P.T_Inercia_M1 <= T#0MS) OR ("DB_Parametros".P.T_Acum_Arranque <= T#0MS) OR ("DB_Parametros".P.T_Sin_Botellas <= T#0MS) OR ("DB_Parametros".P.T_Filtro_FC1 <= T#0MS) OR ("DB_Parametros".P.T_Retardo_Apertura <= T#0MS) OR ("DB_Parametros".P.T_Homing_Salida <= T#0MS) OR ("DB_Parametros".P.T_Busqueda_Lenta <= T#0MS) OR ("DB_Parametros".P.T_Estab_Grifos <= T#0MS) OR ("DB_Parametros".P.Sobrepaso_Max < "DB_Parametros".P.Tolerancia_Hueco) OR ("DB_Parametros".P.T_Arranque_Bomba <= T#0MS) OR ("DB_Parametros".P.T_Acumulacion_Max <= T#0MS) OR ("DB_Parametros".P.T_Filtro_FC4 <= T#0MS) OR ("DB_Parametros".P.T_Vaciado <= T#0MS) OR ("DB_Parametros".P.T_Retencion_FC1 <= T#0MS) OR ("DB_Parametros".P.T_Anticipo_Cola <= T#0MS) OR ("DB_Parametros".P.T_Separacion_Cola <= T#0MS) OR ("DB_Parametros".P.T_Gracia_Encoder <= T#0MS) OR ("DB_Parametros".P.T_Apertura_Tope <= T#0MS) OR ("DB_Parametros".P.T_Avance_Palas <= T#0MS) OR ("DB_Parametros".P.Pulsos_Dosis_1 <= 0) OR ("DB_Parametros".P.T_Timeout_Homing <= "DB_Parametros".P.T_Homing_Salida) OR ("DB_Parametros".P.T_Timeout_Homing <= "DB_Parametros".P.T_Busqueda_Lenta) OR ("DB_Parametros".P.T_Watchdog_HMI < T#300MS) OR ("DB_Parametros".P.T_Watchdog_HMI > T#5S) OR ("DB_Parametros".P.Pulsos_Dosis_2 <= 0) OR ("DB_Parametros".P.Pulsos_Min_Vivo <= 0) OR ("DB_Parametros".P.Error_Max_Vuelta < 0) OR ("DB_Parametros".P.Pulsos_Anticipo_Entrada < 0))
+
+--- Red 2: V2.10i LÍMITE DE ENTRADA
+    // Tolerancia_Hueco + Pulsos_Anticipo_Entrada, para A10.
+  Add Add#21: en=1, in1="DB_Parametros".P.Tolerancia_Hueco, in2="DB_Parametros".P.Pulsos_Anticipo_Entrada, out=#LimiteEntrada
+
+--- Red 3: V2.10i VALIDACIÓN DE LAS DOS VELOCIDADES DE PALAS (A10)
+    // Pulsos_Aprox_M2 = 0: una velocidad (no se exige Vel_Aprox_M2). Distinto de 0: Tolerancia_Hueco < Pulsos_Aprox_M2 < Pulsos_Por_Hueco y 1 <= Vel_Aprox_M2 < Vel_M2. Siempre: Tolerancia + Anticipo < Pulsos_Por_Hueco y Pulsos_Aprox_M2 >= 0.
+  #ParamMal := (#ParamMal OR ("DB_Parametros".P.Pulsos_Aprox_M2 < 0) OR (("DB_Parametros".P.Pulsos_Aprox_M2 <> 0) AND ("DB_Parametros".P.Pulsos_Aprox_M2 <= "DB_Parametros".P.Tolerancia_Hueco) OR ("DB_Parametros".P.Pulsos_Aprox_M2 <> 0) AND ("DB_Parametros".P.Pulsos_Aprox_M2 >= "DB_Parametros".P.Pulsos_Por_Hueco) OR ("DB_Parametros".P.Pulsos_Aprox_M2 <> 0) AND ("DB_Parametros".P.Vel_Aprox_M2 < 1) OR ("DB_Parametros".P.Pulsos_Aprox_M2 <> 0) AND ("DB_Parametros".P.Vel_Aprox_M2 >= "DB_Parametros".P.Vel_M2)) OR (#LimiteEntrada >= "DB_Parametros".P.Pulsos_Por_Hueco))
+
+--- Red 4: ALARMAS NIVEL 1: PARAN LA MÁQUINA AL ACTO
+    // Una pareja de ramas por alarma: SET con la causa; RESET con el pulso de RESET (pulsador o panel) si la causa ya no está. Mientras haya una de nivel 1 la máquina va a ALARMA (90) o EMERGENCIA (99) y 50.Salidas retira todas las salidas. Al_1_0 = A01 Parada de emergencia pulsada / Al_1_1 = A02 Timeout de homing de palas / Al_1_2 = A03 Encoder de palas sin pulsos con M2 en marcha / Al_1_3 = A04 Palas no llega a posición / Al_1_4 = A05 Palas se ha pasado de posición / Al_1_6 = A07 Fallo de dosificado (caudal, tiempo o sensor) / Al_1_7 = A08 La bomba no arranca / Al_1_9 = A10 Parámetros no válidos / Al_1_12 = A13 Conflicto de órdenes de M2 (más de una fuente)
+  "Al_1_0" S [NOT "DB_IO".E.SetaOK]
+  "Al_1_0" R ["DB_Marcha_Maquina".ResetP AND "DB_IO".E.SetaOK]
+  "Al_1_1" S ["DB_Marcha_Maquina".ErrorHoming]
+  "Al_1_1" R ["DB_Marcha_Maquina".ResetP AND NOT "DB_Marcha_Maquina".ErrorHoming]
+  "Al_1_2" S ["DB_Homing_Encoder".FalloVivo]
+  "Al_1_2" R ["DB_Marcha_Maquina".ResetP AND NOT "DB_Homing_Encoder".FalloVivo]
+  "Al_1_3" S ["DB_Palas".FalloIndexado]
+  "Al_1_3" R ["DB_Marcha_Maquina".ResetP AND NOT "DB_Palas".FalloIndexado]
+  "Al_1_4" S ["DB_Palas".FalloSobrepaso]
+  "Al_1_4" R ["DB_Marcha_Maquina".ResetP AND NOT "DB_Palas".FalloSobrepaso]
+  "Al_1_6" S ["DB_Llenado".FalloDosif]
+  "Al_1_6" R ["DB_Marcha_Maquina".ResetP AND NOT "DB_Llenado".FalloDosif]
+  "Al_1_7" S ["DB_Llenado".FalloBomba]
+  "Al_1_7" R ["DB_Marcha_Maquina".ResetP AND NOT "DB_Llenado".FalloBomba]
+  "Al_1_9" S [#ParamMal]
+  "Al_1_9" R ["DB_Marcha_Maquina".ResetP AND NOT #ParamMal]
+  "Al_1_12" S ["DB_IO".S.M2_Conflicto]
+  "Al_1_12" R ["DB_Marcha_Maquina".ResetP AND NOT "DB_IO".S.M2_Conflicto]
+
+--- Red 5: AVISOS: INFORMAN, NO PARAN LA MÁQUINA
+    // Siguen a la causa: se borran solos cuando desaparece. Al_1_5 = A06 La botella no sale de la entrada (3 aperturas) / Al_1_10 = A11 Sin botellas: cinta de entrada parada / Al_1_11 = A12 Salida acumulada: llenado en pausa / Al_1_13 = A14 Sin comunicación con el panel (jog y purga anulados) / Al_1_14 = A15 Lote terminado: RESET LOTE o LOTE OFF para seguir / Al_1_8 = A09 Llenado deshabilitado: la máquina se para con las botellas bajo los grifos (V2.10i) / Al_1_15 = A16 Entrada interrumpida: hacer VACIADO (V2.10i)
+  "Al_1_5" := "DB_Entrada_Botellas".Atasco
+  "Al_1_10" := "DB_Entrada_Botellas".SinBotellas
+  "Al_1_11" := "DB_Llenado".PausaAcum
+  "Al_1_13" := NOT "DB_Ajuste_Formatos".HmiOK
+  "Al_1_14" := "DB_Entrada_Botellas".LoteTerminado
+  "Al_1_15" := "DB_Entrada_Botellas".TransferenciaDudosa
+  "Al_1_8" := "DB_Selectores".Sel_Llenado_Off
+
+--- Red 6: RESUMEN DE ALARMAS Y PILOTO DEL HMI
+    // M_Alarmas_Maquina_N1: hay alguna de nivel 1 (para la máquina). M_Avisos: hay algún aviso. M_Lampara_Alarma_HMI: piloto de la cabecera del panel (rojo con nivel 1, ámbar solo con avisos).
+  "M_Alarmas_Maquina_N1" := ("Al_1_0" OR "Al_1_1" OR "Al_1_2" OR "Al_1_3" OR "Al_1_4" OR "Al_1_6" OR "Al_1_7" OR "Al_1_9" OR "Al_1_12")
+  "M_Avisos" := ("Al_1_5" OR "Al_1_10" OR "Al_1_11" OR "Al_1_13" OR "Al_1_14" OR "Al_1_15" OR "Al_1_8")
+  "M_Lampara_Alarma_HMI" := ("M_Alarmas_Maquina_N1" OR "M_Avisos")
+
+--- Red 7: PRIMERA ALARMA PARA LA CABECERA DEL HMI
+    // Primero los avisos y después las de nivel 1, de mayor a menor número: la última rama que se cumple manda. V2.10i: Al_1_15 (A16) es el aviso de mayor número; Al_1_8 (A09) va entre A11 y A06.
+  Move Move#67: en=1, in=0, out1=#Primera
+  Move Move#161: en="Al_1_15", in=16, out1=#Primera
+  Move Move#69: en="Al_1_14", in=15, out1=#Primera
+  Move Move#71: en="Al_1_13", in=14, out1=#Primera
+  Move Move#73: en="Al_1_11", in=12, out1=#Primera
+  Move Move#75: en="Al_1_10", in=11, out1=#Primera
+  Move Move#170: en="Al_1_8", in=9, out1=#Primera
+  Move Move#77: en="Al_1_5", in=6, out1=#Primera
+  Move Move#79: en="Al_1_12", in=13, out1=#Primera
+  Move Move#81: en="Al_1_9", in=10, out1=#Primera
+  Move Move#83: en="Al_1_7", in=8, out1=#Primera
+  Move Move#85: en="Al_1_6", in=7, out1=#Primera
+  Move Move#87: en="Al_1_4", in=5, out1=#Primera
+  Move Move#89: en="Al_1_3", in=4, out1=#Primera
+  Move Move#91: en="Al_1_2", in=3, out1=#Primera
+  Move Move#93: en="Al_1_1", in=2, out1=#Primera
+  Move Move#95: en="Al_1_0", in=1, out1=#Primera
+  Move Move#96: en=1, in=#Primera, out1=#PrimeraAlarma

@@ -1,0 +1,26 @@
+--- Red 8: LLAMADA AL DOSIFICADO
+    // Dosificado_FB y Dosificado_DB se conservan del programa anterior (sin cambios).
+  CALL Dosificado_FB ["Dosificado_DB"](
+        Start:=#Start,
+        Mode:=#Modo,
+        Reset:=#ResetDosif,
+        P1:="DB_IO".E.Caudal1,
+        P2:="DB_IO".E.Caudal2,
+        Dosis1_ml:="DB_Parametros".P.Dosis_ml_1,
+        Dosis2_ml:="DB_Parametros".P.Dosis_ml_2,
+        CycleTime:=0.2,
+        Emergencia:=#Corte,
+        TCloseDelay1:="DB_Parametros".P.T_Close_Delay_1,
+        TCloseDelay2:="DB_Parametros".P.T_Close_Delay_2,
+        UlPorPulso:="DB_Parametros".P.Ul_Por_Pulso,
+        PulsosArme:="DB_Parametros".P.Pulsos_Arme_Cierre,
+        DO1=>#VelBomba0,
+        DO2=>#VelBomba1,
+        DO3=>#VelBomba2,
+        Valve1=>#EV1,
+        Valve2=>#EV2,
+        RunPump=>#Bomba,
+        Alarm=>#DosifAlarma,
+        CicloCompletado=>#DosifFin)
+
+--- Red 9: ESTADO PARA OTROS BLOQUES

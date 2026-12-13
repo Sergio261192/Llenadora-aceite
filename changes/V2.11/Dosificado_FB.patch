@@ -1,0 +1,264 @@
+--- evidence/DOSIFICADO/Dosificado_FB_original.scl	2026-10-23 23:38:06.399111665 +0200
++++ changes/V2.11/Dosificado_FB.scl	2026-10-23 23:38:06.401777823 +0200
+@@ -1,18 +1,20 @@
+ FUNCTION_BLOCK "Dosificado_FB"
+ { S7_Optimized_Access := 'TRUE' }
+-VERSION : 0.1
++VERSION : 0.2
+    VAR_INPUT
+       Start : Bool;   // inicio de ciclo
+       Mode : Int;   // selección de grifos
+       Reset : Bool;   // reset de sistema
+       P1 : DInt;   // contador de pulsos
+       P2 : DInt;   // contador de pulsos
+-      N1 : DInt;   // consigna de dosificación
+-      N2 : DInt;   // consigna de dosificación
++      Dosis1_ml : DInt;   // V2.11: consigna de dosificación grifo 1 en ml
++      Dosis2_ml : DInt;   // V2.11: consigna de dosificación grifo 2 en ml
+       CycleTime : Real;   // tiempo de ciclo
+       Emergencia : Bool;
+-      TCloseDelay1 : Time;
+-      TCloseDelay2 : Time;
++      TCloseDelay1 : Time;   // V2.11: tiempo de cierre de la válvula 1 (lo que tarda en cortar el caudal); se descuenta de la espera
++      TCloseDelay2 : Time;   // V2.11: tiempo de cierre de la válvula 2
++      UlPorPulso : DInt;   // V2.11: microlitros por pulso del caudalímetro (148 p/l = 6757)
++      PulsosArme : DInt;   // V2.11: pulsos antes del final en que se calcula el cierre (1 normalmente)
+    END_VAR
+    VAR_OUTPUT
+       DO1 : Bool;   // control de velocidad 1
+@@ -23,6 +25,10 @@
+       RunPump : Bool;   // control bomba
+       Alarm : Bool;   // Alarma
+       CicloCompletado : Bool;
++      QFinal1_x10 : Int;   // V2.11: caudal medido al final del llenado, grifo 1 (décimas de ml/s)
++      QFinal2_x10 : Int;   // V2.11: caudal medido al final del llenado, grifo 2 (décimas de ml/s)
++      Espera1_ms : DInt;   // V2.11: espera calculada desde el último pulso hasta cerrar, grifo 1
++      Espera2_ms : DInt;   // V2.11: espera calculada desde el último pulso hasta cerrar, grifo 2
+    END_VAR
+    VAR
+       Start_Old : Bool;   // memoria detección flanco inicio ciclo
+@@ -80,13 +86,32 @@
+       Close1_Pending : Bool;
+       Close2_Pending : Bool;
+       RunPump_Old : Bool;
++      N1 : DInt;   // V2.11: pulsos enteros de la dosis 1 (Dosis1_ml / ml por pulso, por defecto)
++      N2 : DInt;   // V2.11: pulsos enteros de la dosis 2
++      Reloj {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;   // V2.11: base de tiempo real (ms), vuelve a cero cada hora
++      RelojAnt : DInt;   // V2.11: tiempo del reloj en la llamada anterior (ms)
++      RelojAct : DInt;   // V2.11: tiempo del reloj ahora (ms)
++      CicloReal : Real;   // V2.11: tiempo real desde la llamada anterior (s)
++      MlPulso : Real;   // V2.11: ml por pulso
++      Frac1 : Real;   // V2.11: ml de la dosis 1 por encima de los pulsos enteros
++      Frac2 : Real;   // V2.11: ml de la dosis 2 por encima de los pulsos enteros
++      Cuenta1_old : Real;   // V2.11: pulsos en el ciclo anterior (detección de pulso nuevo)
++      Cuenta2_old : Real;
++      TDesde1 : Real;   // V2.11: tiempo desde el último pulso (s)
++      TDesde2 : Real;
++      QP1 : Real;   // V2.11: caudal medido entre los dos últimos pulsos (ml/s)
++      QP2 : Real;
++      Espera1 : Real;   // V2.11: espera hasta cerrar la válvula 1 desde que se arma el cierre (s)
++      Espera2 : Real;
++      TCierre1 : Real;   // V2.11: tiempo transcurrido desde que se armó el cierre 1 (s)
++      TCierre2 : Real;
++      Resto : Real;   // V2.11: ml que faltan al armar el cierre
++      Rdosis : Real;   // V2.11: dosis en pulsos (real) para separar enteros y fracción
+    END_VAR
+    VAR_TEMP
+       Temp_Apertura : Bool;   // salida temporizador apertura válvulas
+       Temp_Cierre : Bool;   // salida temporizador cierre válvulas
+       LowFlowEnable : Bool;
+-      CloseDelay1_Done : Bool;
+-      CloseDelay2_Done : Bool;
+    END_VAR
+    VAR CONSTANT
+       K : Real := 2.8;   // ganancia del control - 0.8
+@@ -126,12 +151,60 @@
+ //// =======================
+ 
+ 
++// =======================
++// V2.11: TIEMPO REAL, DOSIS EN ml Y PULSOS ENTEROS
++// =======================
++// Un TON libre hace de reloj (resolución 1 ms): el tiempo real entre dos llamadas del bloque es la diferencia de su ET.
++// Se usa solo para medir el caudal entre pulsos y para la espera de cierre; la regulación de la bomba sigue usando CycleTime como antes.
++#Reloj(IN := NOT #Reloj.Q, PT := T#1H);
++#RelojAct := TIME_TO_DINT(#Reloj.ET);
++IF #RelojAct >= #RelojAnt THEN
++    #CicloReal := DINT_TO_REAL(#RelojAct - #RelojAnt) / 1000.0;
++ELSE
++    #CicloReal := DINT_TO_REAL(#RelojAct) / 1000.0;    // el reloj ha vuelto a cero
++END_IF;
++#RelojAnt := #RelojAct;
++IF #CicloReal > 1.0 THEN
++    #CicloReal := 0.0;                    // primera llamada o valor anómalo
++END_IF;
++
++IF #UlPorPulso > 0 THEN
++    #MlPulso := DINT_TO_REAL(#UlPorPulso) / 1000.0;
++ELSE
++    #MlPulso := 7.0;
++END_IF;
++
++// Pulsos enteros (por defecto) de cada dosis y los ml que sobran (fracción, se completa por tiempo)
++#Rdosis := DINT_TO_REAL(#Dosis1_ml) / #MlPulso;
++#N1 := REAL_TO_DINT(#Rdosis - 0.5);
++IF DINT_TO_REAL(#N1 + 1) <= #Rdosis THEN
++    #N1 := #N1 + 1;
++END_IF;
++IF #N1 < 0 THEN
++    #N1 := 0;
++END_IF;
++#Frac1 := DINT_TO_REAL(#Dosis1_ml) - DINT_TO_REAL(#N1) * #MlPulso;
++
++#Rdosis := DINT_TO_REAL(#Dosis2_ml) / #MlPulso;
++#N2 := REAL_TO_DINT(#Rdosis - 0.5);
++IF DINT_TO_REAL(#N2 + 1) <= #Rdosis THEN
++    #N2 := #N2 + 1;
++END_IF;
++IF #N2 < 0 THEN
++    #N2 := 0;
++END_IF;
++#Frac2 := DINT_TO_REAL(#Dosis2_ml) - DINT_TO_REAL(#N2) * #MlPulso;
++
+ IF #Start AND NOT #Start_Old THEN           //Detecta flanco de subida de Start (inicio de ciclo)
+     #P1_Offset := DINT_TO_REAL(#P1);        //Guarda valor inicial de contadores
+     #P2_Offset := DINT_TO_REAL(#P2);
+     
+     #P1_rel_old := 0.0;                    //Reinicia históricos de pulsos relativos
+     #P2_rel_old := 0.0;
++    #Cuenta1_old := 0.0;                   // V2.11: medida de caudal entre pulsos desde cero
++    #Cuenta2_old := 0.0;
++    #TDesde1 := 0.0;
++    #TDesde2 := 0.0;
+ END_IF;
+ 
+ #Start_Old := #Start;                //Memoria para detectar flanco  
+@@ -215,8 +288,8 @@
+ #P1_rel := DINT_TO_REAL(#P1) - #P1_Offset;        //Pulsos acumulados desde inicio
+ #P2_rel := DINT_TO_REAL(#P2) - #P2_Offset;
+ 
+-#P1_rel_REAL := #P1_rel * 7.0;         //Conversión a unidades reales (7 ml/pulso)
+-#P2_rel_REAL := #P2_rel * 7.0;
++#P1_rel_REAL := #P1_rel * #MlPulso;         //Conversión a unidades reales (7 ml/pulso)
++#P2_rel_REAL := #P2_rel * #MlPulso;
+ 
+ // =======================
+ // CAUDAL
+@@ -236,6 +309,33 @@
+ #P1_rel_old := #P1_rel;
+ #P2_rel_old := #P2_rel;
+ 
++// =======================
++// V2.11: CAUDAL REAL ENTRE PULSOS (con el tiempo real)
++// En cada pulso nuevo: caudal = ml de los pulsos nuevos / tiempo desde el pulso anterior.
++// Al final del llenado la bomba va a step 1, así que el último valor es el caudal con el que se cierra.
++// QP se conserva de un llenado al siguiente (valor de reserva si aún no hay medida).
++// =======================
++#TDesde1 := #TDesde1 + #CicloReal;
++IF #P1_rel > #Cuenta1_old THEN
++    IF (#Cuenta1_old > 0.0) AND (#TDesde1 > 0.0) THEN
++        #QP1 := (#P1_rel - #Cuenta1_old) * #MlPulso / #TDesde1;
++    END_IF;
++    #TDesde1 := 0.0;
++    #Cuenta1_old := #P1_rel;
++END_IF;
++
++#TDesde2 := #TDesde2 + #CicloReal;
++IF #P2_rel > #Cuenta2_old THEN
++    IF (#Cuenta2_old > 0.0) AND (#TDesde2 > 0.0) THEN
++        #QP2 := (#P2_rel - #Cuenta2_old) * #MlPulso / #TDesde2;
++    END_IF;
++    #TDesde2 := 0.0;
++    #Cuenta2_old := #P2_rel;
++END_IF;
++
++#QFinal1_x10 := REAL_TO_INT(LIMIT(MN := 0.0, IN := #QP1 * 10.0, MX := 32000.0));
++#QFinal2_x10 := REAL_TO_INT(LIMIT(MN := 0.0, IN := #QP2 * 10.0, MX := 32000.0));
++
+ #P1_rel_old_REAL := #P1_rel_REAL;
+ #P2_rel_old_REAL := #P2_rel_REAL;
+ 
+@@ -443,38 +543,56 @@
+         // -------------------------------------------------------
+         
+         // -------------------------------------------------------
+-        // CIERRE CANAL 1 CON RETARDO FINO
++        // V2.11: CIERRE CALCULADO POR CANAL
++        // Cuando faltan PulsosArme pulsos (justo en el flanco del pulso), se calcula la espera:
++        //   espera = ml que faltan / caudal medido entre los últimos pulsos - tiempo de cierre de la válvula
++        // ml que faltan = pulsos que faltan x ml por pulso + fracción de la dosis.
++        // Si baja la presión, baja el caudal y la espera se alarga sola (y al revés).
++        // Seguridad: si llega un pulso más del total, se cierra en el acto.
+         // -------------------------------------------------------
+-        IF #Valve1_cmd AND #E1 <= #J AND NOT #Close1_Pending THEN
++        IF #Valve1_cmd AND (#E1 <= DINT_TO_REAL(#PulsosArme)) AND NOT #Close1_Pending THEN
+             #Close1_Pending := TRUE;
++            #TCierre1 := 0.0;
++            #Resto := #E1 * #MlPulso + #Frac1;
++            IF #QP1 > 0.5 THEN
++                #Espera1 := #Resto / #QP1 - DINT_TO_REAL(TIME_TO_DINT(#TCloseDelay1)) / 1000.0;
++            ELSE
++                #Espera1 := 0.0;
++            END_IF;
++            #Espera1 := LIMIT(MN := 0.0, IN := #Espera1, MX := 3.0);
++            #Espera1_ms := REAL_TO_DINT(#Espera1 * 1000.0);
++        END_IF;
++
++        IF #Close1_Pending THEN
++            #TCierre1 := #TCierre1 + #CicloReal;
++            IF (#TCierre1 >= #Espera1) OR (#P1_rel >= DINT_TO_REAL(#N1 + 1)) THEN
++                #Valve1_cmd := FALSE;
++                #Close1_Pending := FALSE;
++            END_IF;
+         END_IF;
+-        
+-        "Timer_CloseDelay1".TON(IN := #Close1_Pending,
+-                                PT := #TCloseDelay1,
+-                                Q => #CloseDelay1_Done);
+-        
+-        IF #CloseDelay1_Done THEN
+-            #Valve1_cmd := FALSE;
+-            #Close1_Pending := FALSE;
+-        END_IF;
+-        
+-        // -------------------------------------------------------
+-        // CIERRE CANAL 2 CON RETARDO FINO
+-        // -------------------------------------------------------
+-        IF #Valve2_cmd AND #E2 <= #J AND NOT #Close2_Pending THEN
++
++        IF #Valve2_cmd AND (#E2 <= DINT_TO_REAL(#PulsosArme)) AND NOT #Close2_Pending THEN
+             #Close2_Pending := TRUE;
++            #TCierre2 := 0.0;
++            #Resto := #E2 * #MlPulso + #Frac2;
++            IF #QP2 > 0.5 THEN
++                #Espera2 := #Resto / #QP2 - DINT_TO_REAL(TIME_TO_DINT(#TCloseDelay2)) / 1000.0;
++            ELSE
++                #Espera2 := 0.0;
++            END_IF;
++            #Espera2 := LIMIT(MN := 0.0, IN := #Espera2, MX := 3.0);
++            #Espera2_ms := REAL_TO_DINT(#Espera2 * 1000.0);
++        END_IF;
++
++        IF #Close2_Pending THEN
++            #TCierre2 := #TCierre2 + #CicloReal;
++            IF (#TCierre2 >= #Espera2) OR (#P2_rel >= DINT_TO_REAL(#N2 + 1)) THEN
++                #Valve2_cmd := FALSE;
++                #Close2_Pending := FALSE;
++            END_IF;
+         END_IF;
+-        
+-        "Timer_CloseDelay2".TON(IN := #Close2_Pending,
+-                                PT := #TCloseDelay2,
+-                                Q => #CloseDelay2_Done);
+-        
+-        IF #CloseDelay2_Done THEN
+-            #Valve2_cmd := FALSE;
+-            #Close2_Pending := FALSE;
+-        END_IF;
+-        
+-        
++
++
+         IF (NOT #Valve1_cmd) AND (NOT #Valve2_cmd) THEN
+             #PumpCmd := FALSE;
+             #State := 3;

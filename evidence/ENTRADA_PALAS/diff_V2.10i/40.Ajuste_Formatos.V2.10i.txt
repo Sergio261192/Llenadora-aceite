@@ -1,0 +1,251 @@
+##### 40.Ajuste_Formatos
+[Static] Jog:Bool, Purga:Bool, HmiVisto:Bool, HmiOK:Bool, WdIniciado:Bool, MemOff:Bool, MemH1:Bool, MemH2:Bool, MemCargar:Bool, MemGuardar:Bool, MemNuevo:Bool, MemBorrar:Bool, MemGuardarAct:Bool, PedirHome:Bool, Libre:Int, TON_HMI:TON_TIME
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[Temp] IdxActivo:Int, Eco:Bool, Nuevo:Bool, CapOff:Bool, CapH1:Bool, CapH2:Bool, PermisoFmt:Bool, CargarP:Bool, GuardarP:Bool, NuevoP:Bool, BorrarP:Bool, GuardarActP:Bool, PermisoParada:Bool
+
+--- Red 1: WATCHDOG DEL PANEL
+    // El PLC manda el desafío WdTx (1..30000); el panel lo copia en WdRx. Solo cuenta el eco del desafío vigente. Tras cada arranque: desafío distinto del último eco. Sin eco en T_Watchdog_HMI → HmiOK = 0 (se anulan jog y purga, aviso A14).
+  Move Move#64: en=NOT #WdIniciado AND ("DB_HMI".WdRx >= 30000), in=1, out1="DB_HMI".WdTx
+  Add Add#67: en=NOT #WdIniciado AND ("DB_HMI".WdRx < 30000), in1="DB_HMI".WdRx, in2=1, out="DB_HMI".WdTx
+  #HmiVisto R [NOT #WdIniciado]
+  #WdIniciado S [NOT #WdIniciado]
+  #Eco := ("DB_HMI".WdRx == "DB_HMI".WdTx)
+  TON #TON_HMI: IN=NOT #Eco AND NOT #TON_HMI.Q, PT="DB_Parametros".P.T_Watchdog_HMI
+  #Nuevo := (#Eco OR #TON_HMI.Q)
+  Move Move#83: en=#Nuevo AND ("DB_HMI".WdTx >= 30000), in=1, out1="DB_HMI".WdTx
+  Add Add#86: en=#Nuevo AND ("DB_HMI".WdTx < 30000), in1="DB_HMI".WdTx, in2=1, out="DB_HMI".WdTx
+  #HmiVisto S [#Eco]
+  #HmiVisto R [#TON_HMI.Q]
+  #HmiOK := #HmiVisto AND NOT #TON_HMI.Q
+
+--- Red 2: JOG Y PURGA (HOMBRE MUERTO)
+    // Sin panel o fuera de modo ajuste se borran los botones mantenidos. Jog y purga nunca durante una dosis de prueba.
+  "DB_Selectores".P_Jog_Palas R [(NOT #HmiOK OR NOT "DB_Marcha_Maquina".ModoAjuste)]
+  "DB_Selectores".P_Purga R [(NOT #HmiOK OR NOT "DB_Marcha_Maquina".ModoAjuste)]
+  #Jog := "DB_Marcha_Maquina".ModoAjuste AND "DB_Selectores".P_Jog_Palas AND "DB_Llenado".Reposo AND #HmiOK
+  #Purga := "DB_Marcha_Maquina".ModoAjuste AND "DB_Selectores".P_Purga AND "DB_IO".E.SetaOK AND "DB_Llenado".Reposo AND #HmiOK
+
+--- Red 3: CAPTURAS DE AJUSTE
+    // Offset (con referencia): palas jogueado hasta que un hueco queda frente a la entrada. Hueco: 1ª y 2ª marca jogueando SIEMPRE hacia delante. Escritura autorizada del PLC: actualiza también la copia protegida.
+  PBox PBox#60: in="DB_Selectores".P_Capturar_Offset, bit=#MemOff
+  #CapOff := P("DB_Selectores".P_Capturar_Offset ; mem #MemOff) AND "DB_Marcha_Maquina".ModoAjuste AND "DB_Homing_Encoder".HomeOK
+  PBox PBox#65: in="DB_Selectores".P_Capturar_Hueco_1, bit=#MemH1
+  #CapH1 := P("DB_Selectores".P_Capturar_Hueco_1 ; mem #MemH1) AND "DB_Marcha_Maquina".ModoAjuste
+  PBox PBox#69: in="DB_Selectores".P_Capturar_Hueco_2, bit=#MemH2
+  #CapH2 := P("DB_Selectores".P_Capturar_Hueco_2 ; mem #MemH2) AND "DB_Marcha_Maquina".ModoAjuste
+  "DB_Selectores".P_Capturar_Offset R [1]
+  "DB_Selectores".P_Capturar_Hueco_1 R [1]
+  "DB_Selectores".P_Capturar_Hueco_2 R [1]
+  Sub Sub#76: en=#CapOff, in1="DB_IO".E.Encoder, in2="DB_Homing_Encoder".ContadorHome, out="DB_Parametros".P.Pulsos_Entrada_Offset
+  Move Move#78: en=#CapOff, in="DB_Parametros".P.Pulsos_Entrada_Offset, out1="DB_Selectores".Ultima_Captura, out2="DB_Parametros_Copia".P.Pulsos_Entrada_Offset
+  Move Move#80: en=#CapH1, in="DB_IO".E.Encoder, out1="DB_Selectores".Hueco_Marca_1
+  Sub Sub#82: en=#CapH2, in1="DB_IO".E.Encoder, in2="DB_Selectores".Hueco_Marca_1, out="DB_Parametros".P.Pulsos_Por_Hueco
+  Move Move#84: en=#CapH2, in="DB_Parametros".P.Pulsos_Por_Hueco, out1="DB_Selectores".Ultima_Captura, out2="DB_Parametros_Copia".P.Pulsos_Por_Hueco
+  Sub Sub#85: en=1, in1="DB_IO".E.Encoder, in2="DB_Homing_Encoder".ContadorHome, out="DB_Selectores".Posicion_Palas
+
+--- Red 4: ÓRDENES DE FORMATO
+    // Cada botón elige un formato (Formato_Sel) y copia su nombre a Nombre_Edit. CARGAR, GUARDAR, NUEVO y BORRAR solo en PARADA. GUARDAR y BORRAR además desbloqueados (DESBLOQ.; se borra al usarlo o fuera de PARADA). No se borra el formato cargado.
+  Move Move#297: en="DB_Selectores".P_Sel_Formato_1 AND "DB_Formatos".Activo[1], in=1, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#298: en="DB_Selectores".P_Sel_Formato_1 AND "DB_Formatos".Activo[1], in="DB_Formatos".Nombre[1], out="DB_Selectores".Nombre_Edit
+  Move Move#301: en="DB_Selectores".P_Sel_Formato_2 AND "DB_Formatos".Activo[2], in=2, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#302: en="DB_Selectores".P_Sel_Formato_2 AND "DB_Formatos".Activo[2], in="DB_Formatos".Nombre[2], out="DB_Selectores".Nombre_Edit
+  Move Move#305: en="DB_Selectores".P_Sel_Formato_3 AND "DB_Formatos".Activo[3], in=3, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#306: en="DB_Selectores".P_Sel_Formato_3 AND "DB_Formatos".Activo[3], in="DB_Formatos".Nombre[3], out="DB_Selectores".Nombre_Edit
+  Move Move#309: en="DB_Selectores".P_Sel_Formato_4 AND "DB_Formatos".Activo[4], in=4, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#310: en="DB_Selectores".P_Sel_Formato_4 AND "DB_Formatos".Activo[4], in="DB_Formatos".Nombre[4], out="DB_Selectores".Nombre_Edit
+  Move Move#313: en="DB_Selectores".P_Sel_Formato_5 AND "DB_Formatos".Activo[5], in=5, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#314: en="DB_Selectores".P_Sel_Formato_5 AND "DB_Formatos".Activo[5], in="DB_Formatos".Nombre[5], out="DB_Selectores".Nombre_Edit
+  Move Move#317: en="DB_Selectores".P_Sel_Formato_6 AND "DB_Formatos".Activo[6], in=6, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#318: en="DB_Selectores".P_Sel_Formato_6 AND "DB_Formatos".Activo[6], in="DB_Formatos".Nombre[6], out="DB_Selectores".Nombre_Edit
+  Move Move#321: en="DB_Selectores".P_Sel_Formato_7 AND "DB_Formatos".Activo[7], in=7, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#322: en="DB_Selectores".P_Sel_Formato_7 AND "DB_Formatos".Activo[7], in="DB_Formatos".Nombre[7], out="DB_Selectores".Nombre_Edit
+  Move Move#325: en="DB_Selectores".P_Sel_Formato_8 AND "DB_Formatos".Activo[8], in=8, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#326: en="DB_Selectores".P_Sel_Formato_8 AND "DB_Formatos".Activo[8], in="DB_Formatos".Nombre[8], out="DB_Selectores".Nombre_Edit
+  Move Move#329: en="DB_Selectores".P_Sel_Formato_9 AND "DB_Formatos".Activo[9], in=9, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#330: en="DB_Selectores".P_Sel_Formato_9 AND "DB_Formatos".Activo[9], in="DB_Formatos".Nombre[9], out="DB_Selectores".Nombre_Edit
+  Move Move#333: en="DB_Selectores".P_Sel_Formato_10 AND "DB_Formatos".Activo[10], in=10, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#334: en="DB_Selectores".P_Sel_Formato_10 AND "DB_Formatos".Activo[10], in="DB_Formatos".Nombre[10], out="DB_Selectores".Nombre_Edit
+  Move Move#337: en="DB_Selectores".P_Sel_Formato_11 AND "DB_Formatos".Activo[11], in=11, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#338: en="DB_Selectores".P_Sel_Formato_11 AND "DB_Formatos".Activo[11], in="DB_Formatos".Nombre[11], out="DB_Selectores".Nombre_Edit
+  Move Move#341: en="DB_Selectores".P_Sel_Formato_12 AND "DB_Formatos".Activo[12], in=12, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#342: en="DB_Selectores".P_Sel_Formato_12 AND "DB_Formatos".Activo[12], in="DB_Formatos".Nombre[12], out="DB_Selectores".Nombre_Edit
+  Move Move#345: en="DB_Selectores".P_Sel_Formato_13 AND "DB_Formatos".Activo[13], in=13, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#346: en="DB_Selectores".P_Sel_Formato_13 AND "DB_Formatos".Activo[13], in="DB_Formatos".Nombre[13], out="DB_Selectores".Nombre_Edit
+  Move Move#349: en="DB_Selectores".P_Sel_Formato_14 AND "DB_Formatos".Activo[14], in=14, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#350: en="DB_Selectores".P_Sel_Formato_14 AND "DB_Formatos".Activo[14], in="DB_Formatos".Nombre[14], out="DB_Selectores".Nombre_Edit
+  Move Move#353: en="DB_Selectores".P_Sel_Formato_15 AND "DB_Formatos".Activo[15], in=15, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#354: en="DB_Selectores".P_Sel_Formato_15 AND "DB_Formatos".Activo[15], in="DB_Formatos".Nombre[15], out="DB_Selectores".Nombre_Edit
+  Move Move#357: en="DB_Selectores".P_Sel_Formato_16 AND "DB_Formatos".Activo[16], in=16, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#358: en="DB_Selectores".P_Sel_Formato_16 AND "DB_Formatos".Activo[16], in="DB_Formatos".Nombre[16], out="DB_Selectores".Nombre_Edit
+  Move Move#361: en="DB_Selectores".P_Sel_Formato_17 AND "DB_Formatos".Activo[17], in=17, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#362: en="DB_Selectores".P_Sel_Formato_17 AND "DB_Formatos".Activo[17], in="DB_Formatos".Nombre[17], out="DB_Selectores".Nombre_Edit
+  Move Move#365: en="DB_Selectores".P_Sel_Formato_18 AND "DB_Formatos".Activo[18], in=18, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#366: en="DB_Selectores".P_Sel_Formato_18 AND "DB_Formatos".Activo[18], in="DB_Formatos".Nombre[18], out="DB_Selectores".Nombre_Edit
+  Move Move#369: en="DB_Selectores".P_Sel_Formato_19 AND "DB_Formatos".Activo[19], in=19, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#370: en="DB_Selectores".P_Sel_Formato_19 AND "DB_Formatos".Activo[19], in="DB_Formatos".Nombre[19], out="DB_Selectores".Nombre_Edit
+  Move Move#373: en="DB_Selectores".P_Sel_Formato_20 AND "DB_Formatos".Activo[20], in=20, out1="DB_Selectores".Formato_Sel
+  S_Move S_Move#374: en="DB_Selectores".P_Sel_Formato_20 AND "DB_Formatos".Activo[20], in="DB_Formatos".Nombre[20], out="DB_Selectores".Nombre_Edit
+  "DB_Selectores".P_Sel_Formato_1 R [1]
+  "DB_Selectores".P_Sel_Formato_2 R [1]
+  "DB_Selectores".P_Sel_Formato_3 R [1]
+  "DB_Selectores".P_Sel_Formato_4 R [1]
+  "DB_Selectores".P_Sel_Formato_5 R [1]
+  "DB_Selectores".P_Sel_Formato_6 R [1]
+  "DB_Selectores".P_Sel_Formato_7 R [1]
+  "DB_Selectores".P_Sel_Formato_8 R [1]
+  "DB_Selectores".P_Sel_Formato_9 R [1]
+  "DB_Selectores".P_Sel_Formato_10 R [1]
+  "DB_Selectores".P_Sel_Formato_11 R [1]
+  "DB_Selectores".P_Sel_Formato_12 R [1]
+  "DB_Selectores".P_Sel_Formato_13 R [1]
+  "DB_Selectores".P_Sel_Formato_14 R [1]
+  "DB_Selectores".P_Sel_Formato_15 R [1]
+  "DB_Selectores".P_Sel_Formato_16 R [1]
+  "DB_Selectores".P_Sel_Formato_17 R [1]
+  "DB_Selectores".P_Sel_Formato_18 R [1]
+  "DB_Selectores".P_Sel_Formato_19 R [1]
+  "DB_Selectores".P_Sel_Formato_20 R [1]
+  Move Move#398: en=(("DB_Selectores".Formato_Sel < 1) OR ("DB_Selectores".Formato_Sel > 20)), in=1, out1="DB_Selectores".Formato_Sel
+  #PermisoParada := ("DB_Marcha_Maquina".Estado == 0) AND "DB_Llenado".Reposo
+  Move Move#402: en=1, in="DB_Parametros".P.Formato_Activo, out1=#IdxActivo
+  Move Move#406: en=((#IdxActivo < 1) OR (#IdxActivo > 20)), in=1, out1=#IdxActivo
+  PBox PBox#408: in="DB_Selectores".P_Guardar_Activo, bit=#MemGuardarAct
+  #GuardarActP := P("DB_Selectores".P_Guardar_Activo ; mem #MemGuardarAct) AND #PermisoParada AND "DB_Selectores".P_Guardar_Desbloq AND "DB_Formatos".Activo[#IdxActivo].IdxActivo AND ("DB_Parametros".P.Formato_Activo == #IdxActivo)
+  #PermisoFmt := #PermisoParada AND "DB_Formatos".Activo["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  PBox PBox#418: in="DB_Selectores".P_Cargar_Formato, bit=#MemCargar
+  #CargarP := P("DB_Selectores".P_Cargar_Formato ; mem #MemCargar) AND #PermisoFmt AND NOT #GuardarActP
+  PBox PBox#423: in="DB_Selectores".P_Guardar_Formato, bit=#MemGuardar
+  #GuardarP := P("DB_Selectores".P_Guardar_Formato ; mem #MemGuardar) AND #PermisoFmt AND "DB_Selectores".P_Guardar_Desbloq AND NOT #GuardarActP AND NOT #CargarP
+  PBox PBox#430: in="DB_Selectores".P_Borrar_Formato, bit=#MemBorrar
+  #BorrarP := P("DB_Selectores".P_Borrar_Formato ; mem #MemBorrar) AND #PermisoFmt AND "DB_Selectores".P_Guardar_Desbloq AND ("DB_Selectores".Formato_Sel <> "DB_Parametros".P.Formato_Activo) AND NOT #GuardarActP AND NOT #CargarP AND NOT #GuardarP
+  Move Move#438: en=1, in=0, out1=#Libre
+  Move Move#440: en=NOT "DB_Formatos".Activo[20], in=20, out1=#Libre
+  Move Move#442: en=NOT "DB_Formatos".Activo[19], in=19, out1=#Libre
+  Move Move#444: en=NOT "DB_Formatos".Activo[18], in=18, out1=#Libre
+  Move Move#446: en=NOT "DB_Formatos".Activo[17], in=17, out1=#Libre
+  Move Move#448: en=NOT "DB_Formatos".Activo[16], in=16, out1=#Libre
+  Move Move#450: en=NOT "DB_Formatos".Activo[15], in=15, out1=#Libre
+  Move Move#452: en=NOT "DB_Formatos".Activo[14], in=14, out1=#Libre
+  Move Move#454: en=NOT "DB_Formatos".Activo[13], in=13, out1=#Libre
+  Move Move#456: en=NOT "DB_Formatos".Activo[12], in=12, out1=#Libre
+  Move Move#458: en=NOT "DB_Formatos".Activo[11], in=11, out1=#Libre
+  Move Move#460: en=NOT "DB_Formatos".Activo[10], in=10, out1=#Libre
+  Move Move#462: en=NOT "DB_Formatos".Activo[9], in=9, out1=#Libre
+  Move Move#464: en=NOT "DB_Formatos".Activo[8], in=8, out1=#Libre
+  Move Move#466: en=NOT "DB_Formatos".Activo[7], in=7, out1=#Libre
+  Move Move#468: en=NOT "DB_Formatos".Activo[6], in=6, out1=#Libre
+  Move Move#470: en=NOT "DB_Formatos".Activo[5], in=5, out1=#Libre
+  Move Move#472: en=NOT "DB_Formatos".Activo[4], in=4, out1=#Libre
+  Move Move#474: en=NOT "DB_Formatos".Activo[3], in=3, out1=#Libre
+  Move Move#476: en=NOT "DB_Formatos".Activo[2], in=2, out1=#Libre
+  Move Move#478: en=NOT "DB_Formatos".Activo[1], in=1, out1=#Libre
+  PBox PBox#480: in="DB_Selectores".P_Nuevo_Formato, bit=#MemNuevo
+  #NuevoP := P("DB_Selectores".P_Nuevo_Formato ; mem #MemNuevo) AND #PermisoParada AND (#Libre > 0) AND NOT #GuardarActP AND NOT #CargarP AND NOT #GuardarP AND NOT #BorrarP
+  "DB_Selectores".P_Guardar_Desbloq R [(#GuardarP OR #BorrarP OR #GuardarActP OR ("DB_Marcha_Maquina".Estado <> 0))]
+  "DB_Selectores".P_Cargar_Formato R [1]
+  "DB_Selectores".P_Guardar_Formato R [1]
+  "DB_Selectores".P_Nuevo_Formato R [1]
+  "DB_Selectores".P_Borrar_Formato R [1]
+  "DB_Selectores".P_Guardar_Activo R [1]
+
+--- Red 5: CARGAR, GUARDAR, CREAR Y BORRAR FORMATOS
+    // CARGAR: DB_Formatos[Formato_Sel] → DB_Parametros (y su copia protegida). GUARDAR: DB_Parametros y Nombre_Edit → DB_Formatos[Formato_Sel]. NUEVO: primer hueco libre ← valores cargados y Nombre_Edit; queda elegido y cargado. BORRAR: libera el hueco elegido. GUARDAR del ajuste del formato: DB_Parametros → formato cargado (Formato_Activo).
+  Move Move#139: en=#CargarP, in="DB_Formatos".Dosis1["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.Pulsos_Dosis_1, out2="DB_Parametros_Copia".P.Pulsos_Dosis_1
+  Move Move#140: en=#CargarP, in="DB_Formatos".Dosis2["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.Pulsos_Dosis_2, out2="DB_Parametros_Copia".P.Pulsos_Dosis_2
+  Move Move#141: en=#CargarP, in="DB_Formatos".Offset["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.Pulsos_Entrada_Offset, out2="DB_Parametros_Copia".P.Pulsos_Entrada_Offset
+  Move Move#142: en=#CargarP, in="DB_Formatos".Close1["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.T_Close_Delay_1, out2="DB_Parametros_Copia".P.T_Close_Delay_1
+  Move Move#143: en=#CargarP, in="DB_Formatos".Close2["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.T_Close_Delay_2, out2="DB_Parametros_Copia".P.T_Close_Delay_2
+  Move Move#144: en=#CargarP, in="DB_Formatos".Anticipo["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.Pulsos_Anticipo_Entrada, out2="DB_Parametros_Copia".P.Pulsos_Anticipo_Entrada
+  Move Move#145: en=#CargarP, in="DB_Formatos".Apertura["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.T_Apertura_Tope, out2="DB_Parametros_Copia".P.T_Apertura_Tope
+  Move Move#146: en=#CargarP, in="DB_Formatos".Entrada["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.T_Entrada_Botellas, out2="DB_Parametros_Copia".P.T_Entrada_Botellas
+  Move Move#147: en=#CargarP, in="DB_Formatos".Transito["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.T_Transito, out2="DB_Parametros_Copia".P.T_Transito
+  Move Move#148: en=#CargarP, in="DB_Formatos".Avance["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.T_Avance_Palas, out2="DB_Parametros_Copia".P.T_Avance_Palas
+  Move Move#149: en=#CargarP, in="DB_Formatos".Asiento["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel, out1="DB_Parametros".P.T_Asiento_Botellas, out2="DB_Parametros_Copia".P.T_Asiento_Botellas
+  Move Move#150: en=#CargarP, in="DB_Selectores".Formato_Sel, out1="DB_Parametros".P.Formato_Activo, out2="DB_Parametros_Copia".P.Formato_Activo
+  Move Move#152: en=#GuardarP, in="DB_Parametros".P.Pulsos_Dosis_1, out1="DB_Formatos".Dosis1["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#153: en=#GuardarP, in="DB_Parametros".P.Pulsos_Dosis_2, out1="DB_Formatos".Dosis2["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#154: en=#GuardarP, in="DB_Parametros".P.Pulsos_Entrada_Offset, out1="DB_Formatos".Offset["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#155: en=#GuardarP, in="DB_Parametros".P.T_Close_Delay_1, out1="DB_Formatos".Close1["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#156: en=#GuardarP, in="DB_Parametros".P.T_Close_Delay_2, out1="DB_Formatos".Close2["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#157: en=#GuardarP, in="DB_Parametros".P.Pulsos_Anticipo_Entrada, out1="DB_Formatos".Anticipo["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#158: en=#GuardarP, in="DB_Parametros".P.T_Apertura_Tope, out1="DB_Formatos".Apertura["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#159: en=#GuardarP, in="DB_Parametros".P.T_Entrada_Botellas, out1="DB_Formatos".Entrada["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#160: en=#GuardarP, in="DB_Parametros".P.T_Transito, out1="DB_Formatos".Transito["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#161: en=#GuardarP, in="DB_Parametros".P.T_Avance_Palas, out1="DB_Formatos".Avance["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#162: en=#GuardarP, in="DB_Parametros".P.T_Asiento_Botellas, out1="DB_Formatos".Asiento["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  S_Move S_Move#163: en=#GuardarP, in="DB_Selectores".Nombre_Edit, out="DB_Formatos".Nombre["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel
+  Move Move#165: en=#NuevoP, in="DB_Parametros".P.Pulsos_Dosis_1, out1="DB_Formatos".Dosis1[#Libre].Libre
+  Move Move#166: en=#NuevoP, in="DB_Parametros".P.Pulsos_Dosis_2, out1="DB_Formatos".Dosis2[#Libre].Libre
+  Move Move#167: en=#NuevoP, in="DB_Parametros".P.Pulsos_Entrada_Offset, out1="DB_Formatos".Offset[#Libre].Libre
+  Move Move#168: en=#NuevoP, in="DB_Parametros".P.T_Close_Delay_1, out1="DB_Formatos".Close1[#Libre].Libre
+  Move Move#169: en=#NuevoP, in="DB_Parametros".P.T_Close_Delay_2, out1="DB_Formatos".Close2[#Libre].Libre
+  Move Move#170: en=#NuevoP, in="DB_Parametros".P.Pulsos_Anticipo_Entrada, out1="DB_Formatos".Anticipo[#Libre].Libre
+  Move Move#171: en=#NuevoP, in="DB_Parametros".P.T_Apertura_Tope, out1="DB_Formatos".Apertura[#Libre].Libre
+  Move Move#172: en=#NuevoP, in="DB_Parametros".P.T_Entrada_Botellas, out1="DB_Formatos".Entrada[#Libre].Libre
+  Move Move#173: en=#NuevoP, in="DB_Parametros".P.T_Transito, out1="DB_Formatos".Transito[#Libre].Libre
+  Move Move#174: en=#NuevoP, in="DB_Parametros".P.T_Avance_Palas, out1="DB_Formatos".Avance[#Libre].Libre
+  Move Move#175: en=#NuevoP, in="DB_Parametros".P.T_Asiento_Botellas, out1="DB_Formatos".Asiento[#Libre].Libre
+  S_Move S_Move#176: en=#NuevoP, in="DB_Selectores".Nombre_Edit, out="DB_Formatos".Nombre[#Libre].Libre
+  "DB_Formatos".Activo[#Libre].Libre S [#NuevoP]
+  Move Move#178: en=#NuevoP, in=#Libre, out1="DB_Selectores".Formato_Sel, out2="DB_Parametros".P.Formato_Activo, out3="DB_Parametros_Copia".P.Formato_Activo
+  "DB_Formatos".Activo["DB_Selectores".Formato_Sel].DB_Selectores.Formato_Sel R [#BorrarP]
+  Move Move#182: en=#GuardarActP, in="DB_Parametros".P.Pulsos_Dosis_1, out1="DB_Formatos".Dosis1[#IdxActivo].IdxActivo
+  Move Move#183: en=#GuardarActP, in="DB_Parametros".P.Pulsos_Dosis_2, out1="DB_Formatos".Dosis2[#IdxActivo].IdxActivo
+  Move Move#184: en=#GuardarActP, in="DB_Parametros".P.Pulsos_Entrada_Offset, out1="DB_Formatos".Offset[#IdxActivo].IdxActivo
+  Move Move#185: en=#GuardarActP, in="DB_Parametros".P.T_Close_Delay_1, out1="DB_Formatos".Close1[#IdxActivo].IdxActivo
+  Move Move#186: en=#GuardarActP, in="DB_Parametros".P.T_Close_Delay_2, out1="DB_Formatos".Close2[#IdxActivo].IdxActivo
+  Move Move#187: en=#GuardarActP, in="DB_Parametros".P.Pulsos_Anticipo_Entrada, out1="DB_Formatos".Anticipo[#IdxActivo].IdxActivo
+  Move Move#188: en=#GuardarActP, in="DB_Parametros".P.T_Apertura_Tope, out1="DB_Formatos".Apertura[#IdxActivo].IdxActivo
+  Move Move#189: en=#GuardarActP, in="DB_Parametros".P.T_Entrada_Botellas, out1="DB_Formatos".Entrada[#IdxActivo].IdxActivo
+  Move Move#190: en=#GuardarActP, in="DB_Parametros".P.T_Transito, out1="DB_Formatos".Transito[#IdxActivo].IdxActivo
+  Move Move#191: en=#GuardarActP, in="DB_Parametros".P.T_Avance_Palas, out1="DB_Formatos".Avance[#IdxActivo].IdxActivo
+  Move Move#192: en=#GuardarActP, in="DB_Parametros".P.T_Asiento_Botellas, out1="DB_Formatos".Asiento[#IdxActivo].IdxActivo
+
+--- Red 6: V2.10i HOME AL CARGAR UN FORMATO
+    // CARGAR (solo en PARADA) pide borrar la referencia de palas: 10.Marcha_Maquina la borra en el ciclo siguiente y MARCHA hace primero el homing con el formato nuevo. La petición se quita al perderse la referencia.
+  #PedirHome S [#CargarP]
+  #PedirHome R [NOT "DB_Homing_Encoder".HomeOK]
+
+--- Red 7: PANTALLA FORMATOS
+    // Nombre del formato cargado y huecos visibles en la página mostrada (1..10 o 11..20).
+  S_Move S_Move#123: en=1, in="DB_Formatos".Nombre[#IdxActivo].IdxActivo, out="DB_Selectores".Nombre_Activo
+  "DB_Selectores".Ver_Fmt_1 := "DB_Formatos".Activo[1] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_2 := "DB_Formatos".Activo[2] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_3 := "DB_Formatos".Activo[3] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_4 := "DB_Formatos".Activo[4] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_5 := "DB_Formatos".Activo[5] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_6 := "DB_Formatos".Activo[6] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_7 := "DB_Formatos".Activo[7] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_8 := "DB_Formatos".Activo[8] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_9 := "DB_Formatos".Activo[9] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_10 := "DB_Formatos".Activo[10] AND NOT "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_11 := "DB_Formatos".Activo[11] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_12 := "DB_Formatos".Activo[12] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_13 := "DB_Formatos".Activo[13] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_14 := "DB_Formatos".Activo[14] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_15 := "DB_Formatos".Activo[15] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_16 := "DB_Formatos".Activo[16] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_17 := "DB_Formatos".Activo[17] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_18 := "DB_Formatos".Activo[18] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_19 := "DB_Formatos".Activo[19] AND "DB_Selectores".Pagina_2
+  "DB_Selectores".Ver_Fmt_20 := "DB_Formatos".Activo[20] AND "DB_Selectores".Pagina_2
+  S_Move S_Move#184: en=1, in="DB_Formatos".Nombre[1], out="DB_Selectores".Nombre_Fmt_1
+  S_Move S_Move#185: en=1, in="DB_Formatos".Nombre[2], out="DB_Selectores".Nombre_Fmt_2
+  S_Move S_Move#186: en=1, in="DB_Formatos".Nombre[3], out="DB_Selectores".Nombre_Fmt_3
+  S_Move S_Move#187: en=1, in="DB_Formatos".Nombre[4], out="DB_Selectores".Nombre_Fmt_4
+  S_Move S_Move#188: en=1, in="DB_Formatos".Nombre[5], out="DB_Selectores".Nombre_Fmt_5
+  S_Move S_Move#189: en=1, in="DB_Formatos".Nombre[6], out="DB_Selectores".Nombre_Fmt_6
+  S_Move S_Move#190: en=1, in="DB_Formatos".Nombre[7], out="DB_Selectores".Nombre_Fmt_7
+  S_Move S_Move#191: en=1, in="DB_Formatos".Nombre[8], out="DB_Selectores".Nombre_Fmt_8
+  S_Move S_Move#192: en=1, in="DB_Formatos".Nombre[9], out="DB_Selectores".Nombre_Fmt_9
+  S_Move S_Move#193: en=1, in="DB_Formatos".Nombre[10], out="DB_Selectores".Nombre_Fmt_10
+  S_Move S_Move#194: en=1, in="DB_Formatos".Nombre[11], out="DB_Selectores".Nombre_Fmt_11
+  S_Move S_Move#195: en=1, in="DB_Formatos".Nombre[12], out="DB_Selectores".Nombre_Fmt_12
+  S_Move S_Move#196: en=1, in="DB_Formatos".Nombre[13], out="DB_Selectores".Nombre_Fmt_13
+  S_Move S_Move#197: en=1, in="DB_Formatos".Nombre[14], out="DB_Selectores".Nombre_Fmt_14
+  S_Move S_Move#198: en=1, in="DB_Formatos".Nombre[15], out="DB_Selectores".Nombre_Fmt_15
+  S_Move S_Move#199: en=1, in="DB_Formatos".Nombre[16], out="DB_Selectores".Nombre_Fmt_16
+  S_Move S_Move#200: en=1, in="DB_Formatos".Nombre[17], out="DB_Selectores".Nombre_Fmt_17
+  S_Move S_Move#201: en=1, in="DB_Formatos".Nombre[18], out="DB_Selectores".Nombre_Fmt_18
+  S_Move S_Move#202: en=1, in="DB_Formatos".Nombre[19], out="DB_Selectores".Nombre_Fmt_19
+  S_Move S_Move#203: en=1, in="DB_Formatos".Nombre[20], out="DB_Selectores".Nombre_Fmt_20

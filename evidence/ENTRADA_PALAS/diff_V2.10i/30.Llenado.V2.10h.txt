@@ -1,0 +1,87 @@
+##### 30.Llenado
+[Static] Paso:Int, Modo:Int, G1:Bool, G2:Bool, Start:Bool, Corte:Bool, BombaVista:Bool, EV1:Bool, EV2:Bool, Bomba:Bool, VelBomba0:Bool, VelBomba1:Bool, VelBomba2:Bool, DosifAlarma:Bool, DosifFin:Bool, FinPulso:Bool, Reposo:Bool, PausaAcum:Bool, FalloDosif:Bool, FalloBomba:Bool, BloquearTransportes:Bool, ResetDosif:Bool, EvacuarHecho:Bool, Evacuando:Bool, FC4_Ocupada:Bool, MemPrueba:Bool, TON_Estab:TON_TIME, TON_Bomba:TON_TIME, TON_Acum:TON_TIME, TON_FC4Libre:TON_TIME, TON_M1Salida:TON_TIME
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[Temp] PasoIni:Int, PruebaP:Bool, Abortar:Bool, DosisOK:Bool
+
+--- Red 1: PASO AL EMPEZAR EL CICLO Y TIEMPOS
+    // Acumulación (A12): FC4 (filtrada T_Filtro_FC4) ocupada T_Acumulacion_Max CON M1 EN MARCHA (una botella parada en FC4 por el paro de M1 en el llenado no cuenta). Queda memorizada hasta que FC4 se libera. Tras cada llenado M1 corre al menos T_Acumulacion_Max (aunque no haya botellas en FC1) para sacar la botella y comprobar FC4; el siguiente llenado lo exige (EvacuarHecho).
+  Move Move#59: en=1, in=#Paso, out1=#PasoIni
+  TON #TON_Estab: IN=(#PasoIni == 10), PT="DB_Parametros".P.T_Estab_Grifos
+  TON #TON_Bomba: IN=(#PasoIni == 20) AND NOT #BombaVista, PT="DB_Parametros".P.T_Arranque_Bomba
+  #FC4_Ocupada S ["DB_IO".E.FC4_Salida]
+  TON #TON_FC4Libre: IN=NOT "DB_IO".E.FC4_Salida, PT="DB_Parametros".P.T_Filtro_FC4
+  #FC4_Ocupada R [#TON_FC4Libre.Q]
+  TON #TON_M1Salida: IN="DB_IO".S.M1_Marcha, PT="DB_Parametros".P.T_Acumulacion_Max
+  #EvacuarHecho S [#TON_M1Salida.Q]
+  #EvacuarHecho R [#FinPulso]
+  #Evacuando := NOT #EvacuarHecho AND "DB_Marcha_Maquina".Produccion AND (#PasoIni == 0)
+  TON #TON_Acum: IN=#FC4_Ocupada AND "DB_IO".S.M1_Marcha, PT="DB_Parametros".P.T_Acumulacion_Max
+  #PausaAcum S [#TON_Acum.Q]
+  #PausaAcum R [NOT #FC4_Ocupada]
+  PBox PBox#94: in="DB_Selectores".P_Test_Dosis, bit=#MemPrueba
+  #PruebaP := P("DB_Selectores".P_Test_Dosis ; mem #MemPrueba) AND "DB_Marcha_Maquina".ModoAjuste
+  "DB_Selectores".P_Test_Dosis R [1]
+
+--- Red 2: 0 → 10 Y SELECCIÓN DE GRIFOS
+    // Producción sin pausa con ListoLlenar, o dosis de prueba en ajuste con alguna botella. Al acabar la estabilización se memoriza qué grifos llevan botella.
+  Move Move#69: en=((#PasoIni == 0) AND "DB_Palas".ListoLlenar AND "DB_Marcha_Maquina".Produccion AND NOT #PausaAcum AND #EvacuarHecho OR (#PasoIni == 0) AND #PruebaP AND "DB_IO".E.FC2_Grifo1 OR (#PasoIni == 0) AND #PruebaP AND "DB_IO".E.FC3_Grifo2), in=10, out1=#Paso
+  #G1 S [((#PasoIni == 10) AND #TON_Estab.Q AND "DB_IO".E.FC2_Grifo1 OR (#PasoIni == 10) AND #TON_Estab.Q AND "DB_Palas".FC2Visto)]
+  #G2 S [((#PasoIni == 10) AND #TON_Estab.Q AND "DB_IO".E.FC3_Grifo2 OR (#PasoIni == 10) AND #TON_Estab.Q AND "DB_Palas".FC3Visto)]
+  #G1 R [(#PasoIni == 0)]
+  #G2 R [(#PasoIni == 0)]
+  Move Move#87: en=#G1 AND #G2, in=0, out1=#Modo
+  Move Move#90: en=#G1 AND NOT #G2, in=1, out1=#Modo
+  Move Move#93: en=NOT #G1 AND #G2, in=2, out1=#Modo
+
+--- Red 3: DESDE 10: DOSIFICAR O VOLVER A REPOSO
+    // Sin botella bajo los grifos, o la máquina ha salido de producción: 10 → 0 sin FinPulso (las cargadas no avanzan vacías).
+  Move Move#47: en=((#PasoIni == 10) AND #TON_Estab.Q AND #G1 OR (#PasoIni == 10) AND #TON_Estab.Q AND #G2), in=20, out1=#Paso
+  #BombaVista R [((#PasoIni == 10) AND #TON_Estab.Q AND #G1 OR (#PasoIni == 10) AND #TON_Estab.Q AND #G2)]
+  Move Move#53: en=(#PasoIni == 10) AND #TON_Estab.Q AND NOT "DB_IO".E.FC2_Grifo1 AND NOT "DB_IO".E.FC3_Grifo2, in=0, out1=#Paso
+  Move Move#57: en=(#PasoIni == 10) AND NOT "DB_Marcha_Maquina".Produccion AND NOT "DB_Marcha_Maquina".ModoAjuste, in=0, out1=#Paso
+
+--- Red 4: FALLOS DURANTE EL DOSIFICADO
+    // A07 alarma del dosificado, A08 bomba no arranca. V2.9h: una vez empezado, el llenado no vigila FC2/FC3 (sigue hasta el final aunque deje de ver la botella).
+  #FalloDosif := (#PasoIni == 20) AND #DosifAlarma
+  #FalloBomba := #TON_Bomba.Q
+  #BombaVista S [(#PasoIni == 20) AND #Bomba]
+  #Abortar := ((#PasoIni == 20) AND #FalloDosif OR (#PasoIni == 20) AND #FalloBomba OR (#PasoIni == 20) AND NOT "DB_IO".E.SetaOK OR (#PasoIni == 20) AND ("DB_Marcha_Maquina".Estado == 90))
+
+--- Red 5: FIN DE LA DOSIS Y CONTADORES
+    // El fallo tiene prioridad sobre el fin en el mismo ciclo. Un contador por botella llenada.
+  #DosisOK := (#PasoIni == 20) AND #DosifFin AND NOT #Abortar
+  Move Move#66: en=#DosisOK, in=30, out1=#Paso
+  Add Add#70: en=#DosisOK AND #G1 AND "DB_Selectores".Sel_Lote, in1="DB_Selectores".Lote_Producidas, in2=1, out="DB_Selectores".Lote_Producidas
+  Add Add#74: en=#DosisOK AND #G2 AND "DB_Selectores".Sel_Lote, in1="DB_Selectores".Lote_Producidas, in2=1, out="DB_Selectores".Lote_Producidas
+  Add Add#77: en=#DosisOK AND #G1, in1="DB_Selectores".CNT_Total, in2=1, out="DB_Selectores".CNT_Total
+  Add Add#78: en=#DosisOK AND #G1, in1="DB_Selectores".CNT_Parcial, in2=1, out="DB_Selectores".CNT_Parcial
+  Add Add#81: en=#DosisOK AND #G2, in1="DB_Selectores".CNT_Total, in2=1, out="DB_Selectores".CNT_Total
+  Add Add#82: en=#DosisOK AND #G2, in1="DB_Selectores".CNT_Parcial, in2=1, out="DB_Selectores".CNT_Parcial
+  Move Move#84: en="DB_Selectores".P_RST_CNT_Parcial, in=0, out1="DB_Selectores".CNT_Parcial
+  "DB_Selectores".P_RST_CNT_Parcial R ["DB_Selectores".P_RST_CNT_Parcial]
+
+--- Red 6: FALLO, REARME Y FIN
+    // 20 → 90 con corte; 90 → 30 con Reset (las botellas bajo los grifos se dan por terminadas); 30 → 0 en un ciclo (pulso FinPulso).
+  Move Move#34: en=#Abortar, in=90, out1=#Paso
+  Move Move#37: en=(#PasoIni == 90) AND "DB_Marcha_Maquina".ResetP, in=30, out1=#Paso
+  Move Move#39: en=(#PasoIni == 30), in=0, out1=#Paso
+
+--- Red 7: ÓRDENES AL DOSIFICADO
+    // Corte = entrada Emergencia del dosificado (EV y bomba en el mismo ciclo). Un Reset nunca interrumpe un dosificado en curso.
+  #Corte := ((#PasoIni == 90) OR NOT "DB_IO".E.SetaOK OR ("DB_Marcha_Maquina".Estado == 90))
+  #Start := (#PasoIni == 20) AND NOT #Corte
+  #ResetDosif := ("DB_Marcha_Maquina".ResetP AND (#PasoIni == 0) OR "DB_Marcha_Maquina".ResetP AND (#PasoIni == 90))
+
+--- Red 8: LLAMADA AL DOSIFICADO
+    // Dosificado_FB y Dosificado_DB se conservan del programa anterior (sin cambios).
+  CALL Dosificado_FB "Dosificado_DB": en=1, Start=#Start, Mode=#Modo, Reset=#ResetDosif, P1="DB_IO".E.Caudal1, P2="DB_IO".E.Caudal2, N1="DB_Parametros".P.Pulsos_Dosis_1, N2="DB_Parametros".P.Pulsos_Dosis_2, CycleTime=0.2, Emergencia=#Corte, TCloseDelay1="DB_Parametros".P.T_Close_Delay_1, TCloseDelay2="DB_Parametros".P.T_Close_Delay_2, DO1=#VelBomba0, DO2=#VelBomba1, DO3=#VelBomba2, Valve1=#EV1, Valve2=#EV2, RunPump=#Bomba, Alarm=#DosifAlarma, CicloCompletado=#DosifFin
+
+--- Red 9: ESTADO PARA OTROS BLOQUES
+    // BloquearTransportes con el paso ya actualizado: 50.Salidas para M1 y M2 en el mismo ciclo en que empieza el llenado.
+  #Reposo := (#PasoIni == 0)
+  #FinPulso := (#PasoIni == 30)
+  #BloquearTransportes := ((#Paso <> 0) OR "DB_Palas".ListoLlenar AND "DB_Marcha_Maquina".Produccion AND #EvacuarHecho AND NOT #PausaAcum)

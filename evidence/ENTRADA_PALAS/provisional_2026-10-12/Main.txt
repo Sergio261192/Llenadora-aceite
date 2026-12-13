@@ -1,0 +1,41 @@
+##### Main
+
+--- Red 1: ENTRADAS
+    // Copia de las entradas físicas (E_...) a DB_IO.E. Es el único sitio del programa que lee las %I.
+  CALL 05.Entradas CALL 05.Entradas#21: en=1
+
+--- Red 2: PROTECCIÓN DE PARÁMETROS
+    // Con la máquina en marcha DB_Parametros no se puede cambiar desde el panel (se restaura de la copia). Usa el estado del final del ciclo anterior.
+  CALL 60.Proteger_Parametros CALL 60.Proteger_Parametros#21: en=1
+
+--- Red 3: MARCHA MÁQUINA (ESTADO GENERAL)
+    // PARADA, HOMING, POSICIONANDO, PRODUCCIÓN, PARANDO, VACIADO, ALARMA y EMERGENCIA.
+  CALL 10.Marcha_Maquina "DB_Marcha_Maquina": en=1
+
+--- Red 4: HOMING Y VIGILANCIA DEL ENCODER
+    // Busca la referencia de palas y vigila que el encoder cuente con M2 en marcha.
+  CALL 15.Homing_Encoder "DB_Homing_Encoder": en=1
+
+--- Red 5: ENTRADA DE BOTELLAS (Q8.4 TOPE DE COLA + Q8.5 TOPE DE PASO)
+    // Esclusa de una botella: Q8.4 retiene la cola, Q8.5 deja pasar una botella a palas; cinta M1 sin botellas.
+  CALL 20.Entrada_Botellas "DB_Entrada_Botellas": en=1
+
+--- Red 6: POSICIONADO DE PALAS
+    // Calcula el hueco objetivo y da la orden de marcha de M2.
+  CALL 25.Palas "DB_Palas": en=1
+
+--- Red 7: LLENADO (INCLUYE Dosificado_FB)
+    // Secuencia de llenado y llamada al dosificado (sin cambios).
+  CALL 30.Llenado "DB_Llenado": en=1
+
+--- Red 8: AJUSTE, FORMATOS Y WATCHDOG DEL PANEL
+    // Jog, purga, capturas, carga y guarda de formatos, vigilancia del panel.
+  CALL 40.Ajuste_Formatos "DB_Ajuste_Formatos": en=1
+
+--- Red 9: ALARMAS
+    // Alarmas Al_1_n (nivel 1 y avisos), piloto del HMI y lista de alarmas activas.
+  CALL 01.Alarmas "DB_Alarmas": en=1
+
+--- Red 10: SALIDAS
+    // Enclavamientos finales y escritura de las salidas físicas (S_...).
+  CALL 50.Salidas CALL 50.Salidas#21: en=1

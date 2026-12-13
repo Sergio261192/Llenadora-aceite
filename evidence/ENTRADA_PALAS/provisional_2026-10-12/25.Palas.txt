@@ -1,0 +1,58 @@
+##### 25.Palas
+[Static] Paso:Int, Objetivo:DInt, Resto:DInt, CorreccionPendiente:DInt, nCargadas:Int, PosicionAceptada:Bool, EnTolerancia:Bool, EnPosicion:Bool, Reposo:Bool, ListoLlenar:Bool, M2_Mover:Bool, SobrepasoGrave:Bool, FalloIndexado:Bool, FalloSobrepaso:Bool, MemHome:Bool, PermisoEntrada:Bool, M2_Vel:Int, TON_Indexado:TON_TIME, FC2Visto:Bool, FC3Visto:Bool, TON_Asiento:TON_TIME, TON_Espera2:TON_TIME, Cargadas:Bool, TON_Descentrado:TON_TIME
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[Temp] MinTol:DInt, MinSobrepaso:DInt, DosHuecos:DInt, LimiteEntrada:DInt
+
+--- Red 1: OBJETIVO
+    // Al hacer home: marca + offset. En cada avance se suma antes la corrección pendiente de la vuelta (15.Homing_Encoder). Avance de 1 o 2 huecos con el pulso de 20.Entrada_Botellas (llamado antes en el mismo ciclo).
+  PBox PBox#58: in="DB_Homing_Encoder".HomeOK, bit=#MemHome
+  Add Add#59: en=P("DB_Homing_Encoder".HomeOK ; mem #MemHome), in1="DB_Homing_Encoder".ContadorHome, in2="DB_Parametros".P.Pulsos_Entrada_Offset, out=#Objetivo
+  Move Move#61: en=NOT "DB_Homing_Encoder".HomeOK, in=0, out1=#CorreccionPendiente
+  Add Add#64: en="DB_Homing_Encoder".HomeOK AND "DB_Homing_Encoder".CorregirP, in1=#CorreccionPendiente, in2="DB_Homing_Encoder".ErrorVuelta, out=#CorreccionPendiente
+  Add Add#67: en="DB_Homing_Encoder".HomeOK AND ("DB_Entrada_Botellas".AvanceHuecos <> 0), in1=#Objetivo, in2=#CorreccionPendiente, out=#Objetivo
+  Move Move#68: en="DB_Homing_Encoder".HomeOK AND ("DB_Entrada_Botellas".AvanceHuecos <> 0), in=0, out1=#CorreccionPendiente
+  Add Add#69: en=1, in1="DB_Parametros".P.Pulsos_Por_Hueco, in2="DB_Parametros".P.Pulsos_Por_Hueco, out=#DosHuecos
+  Add Add#72: en="DB_Homing_Encoder".HomeOK AND ("DB_Entrada_Botellas".AvanceHuecos == 1), in1=#Objetivo, in2="DB_Parametros".P.Pulsos_Por_Hueco, out=#Objetivo
+  Add Add#75: en="DB_Homing_Encoder".HomeOK AND ("DB_Entrada_Botellas".AvanceHuecos == 2), in1=#Objetivo, in2=#DosHuecos, out=#Objetivo
+
+--- Red 2: POSICIÓN
+    // Resto con SUB DInt (correcto aunque el contador desborde). M2 nunca da otra vuelta por haberse pasado.
+  Sub Sub#51: en=1, in1=#Objetivo, in2="DB_IO".E.Encoder, out=#Resto
+  Sub Sub#52: en=1, in1=0, in2="DB_Parametros".P.Tolerancia_Hueco, out=#MinTol
+  Sub Sub#53: en=1, in1=0, in2="DB_Parametros".P.Sobrepaso_Max, out=#MinSobrepaso
+  #PosicionAceptada := "DB_Homing_Encoder".HomeOK AND (#Resto <= "DB_Parametros".P.Tolerancia_Hueco)
+  #EnTolerancia := #PosicionAceptada AND (#Resto >= #MinSobrepaso)
+  #SobrepasoGrave := "DB_Homing_Encoder".HomeOK AND (#Resto < #MinSobrepaso)
+  Add Add#63: en=1, in1="DB_Parametros".P.Tolerancia_Hueco, in2="DB_Parametros".P.Pulsos_Anticipo_Entrada, out=#LimiteEntrada
+  #PermisoEntrada := "DB_Homing_Encoder".HomeOK AND (#Resto <= #LimiteEntrada) AND (#Resto >= #MinSobrepaso)
+
+--- Red 3: LISTO PARA LLENAR Y MARCHA DE M2
+    // V2.9: con 2 cargadas y palas alineado, M1 sigue en marcha hasta que FC2 y FC3 ven botella T_Asiento_Botellas (asentadas contra las palas). Si solo una ve botella T_Espera_Botella_2, se llena esa. Ninguna: 20.Entrada_Botellas descarta el ciclo a los T_Espera_Grifos. M2 a Vel_M2 fijo.
+  #Cargadas := ("DB_Entrada_Botellas".nHuecos >= 2) AND #EnTolerancia AND ("DB_Entrada_Botellas".Paso == 0)
+  #FC2Visto S [#Cargadas AND "DB_IO".E.FC2_Grifo1]
+  #FC3Visto S [#Cargadas AND "DB_IO".E.FC3_Grifo2]
+  #FC2Visto R [NOT #Cargadas]
+  #FC3Visto R [NOT #Cargadas]
+  TON #TON_Asiento: IN=#Cargadas AND #FC2Visto AND #FC3Visto, PT="DB_Parametros".P.T_Asiento_Botellas
+  TON #TON_Espera2: IN=(#Cargadas AND #FC2Visto OR #Cargadas AND #FC3Visto), PT="DB_Parametros".P.T_Espera_Botella_2
+  #ListoLlenar := (#TON_Asiento.Q OR #TON_Espera2.Q)
+  #M2_Mover := "DB_Marcha_Maquina".PosicionarPalas AND "DB_Homing_Encoder".HomeOK AND NOT #PosicionAceptada AND NOT #ListoLlenar
+  Move Move#87: en=1, in="DB_Parametros".P.Vel_M2, out1=#M2_Vel
+
+--- Red 4: SUPERVISIÓN A04 / A05
+    // No cambian la secuencia; la alarma bloqueante retira las salidas (barrera maestra) y obliga a rehacer el homing. A05 solo en posicionado automático.
+  TON #TON_Indexado: IN=#M2_Mover AND "DB_IO".S.M2_Marcha, PT="DB_Parametros".P.T_Max_Indexado
+  #FalloIndexado := #TON_Indexado.Q
+  TON #TON_Descentrado: IN="DB_Marcha_Maquina".PosicionarPalas AND #PosicionAceptada AND NOT #EnTolerancia AND NOT "DB_IO".S.M2_Marcha, PT="DB_Parametros".P.T_Asentar
+  #FalloSobrepaso := "DB_Marcha_Maquina".PosicionarPalas AND #SobrepasoGrave
+
+--- Red 5: ESTADO PARA OTROS BLOQUES Y EL HMI
+  #EnPosicion := "DB_Homing_Encoder".HomeOK AND #EnTolerancia AND NOT #M2_Mover
+  #Reposo := NOT #M2_Mover
+  Move Move#43: en=1, in="DB_Entrada_Botellas".nHuecos, out1=#nCargadas
+  Move Move#44: en=1, in=0, out1=#Paso
+  Move Move#46: en=#M2_Mover, in=5, out1=#Paso
+  Move Move#48: en=#EnPosicion, in=10, out1=#Paso

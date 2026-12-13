@@ -1,0 +1,13 @@
+﻿Proyecto: Llenadora_06_11_2026  Fecha: 2026-11-06 20:59  Copia: C:\Users\Rojo_2\Desktop\Export_Llenadora\V2.10i_importar\Backup_20261106_2059
+        [Information] Network 5 Number of updated calls in network ENTRADA DE BOTELLAS (Q8.4 TOPE DE COLA + Q8.5 TOPE DE PASO): 1.
+        [Information] Network 6 Number of updated calls in network POSICIONADO DE PALAS: 1.
+        [Information] Network 7 Number of updated calls in network LLENADO (INCLUYE Dosificado_FB): 1.
+PLC_1: Success - 0 errores, 0 avisos
+  [Information] HMI_1 Time stamp: 11/6/2026 8:00:08 PM - the device uses 288374 bytes of maximum 10485632 bytes.
+    [Information]  Software compilation started.
+    [Information]  Compilation mode was switched from "Compile changes" to "Compile all".
+    [Information]  Number of tags used: 179.
+    [Information]  Number of PowerTags used: 179
+    [Information]  108412 bytes used for fonts.
+    [Information]  Software compilation completed (device version: 17.0.0.0).
+HMI_RT_1: Success - 0 errores, 0 avisos

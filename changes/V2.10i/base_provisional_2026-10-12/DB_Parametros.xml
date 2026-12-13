@@ -1,0 +1,145 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Document>
+  <Engineering version="V19"/>
+  <DocumentInfo>
+    <Created>2026-10-30T20:28:33.1204342Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+    <InstalledProducts>
+      <Product>
+        <DisplayName>Totally Integrated Automation Portal</DisplayName>
+        <DisplayVersion>V19</DisplayVersion>
+      </Product>
+      <OptionPackage>
+        <DisplayName>TIA Portal Openness</DisplayName>
+        <DisplayVersion>V19</DisplayVersion>
+      </OptionPackage>
+      <OptionPackage>
+        <DisplayName>TIA Portal Version Control Interface</DisplayName>
+        <DisplayVersion>V19</DisplayVersion>
+      </OptionPackage>
+      <Product>
+        <DisplayName>STEP 7 Professional</DisplayName>
+        <DisplayVersion>V19</DisplayVersion>
+      </Product>
+      <OptionPackage>
+        <DisplayName>STEP 7 Safety</DisplayName>
+        <DisplayVersion>V19</DisplayVersion>
+      </OptionPackage>
+      <Product>
+        <DisplayName>WinCC Basic/Comfort/Advanced</DisplayName>
+        <DisplayVersion>V19</DisplayVersion>
+      </Product>
+      <Product>
+        <DisplayName>WinCC Unified</DisplayName>
+        <DisplayVersion>V19</DisplayVersion>
+      </Product>
+    </InstalledProducts>
+  </DocumentInfo>
+  <SW.Blocks.GlobalDB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <HeaderAuthor>Claude</HeaderAuthor>
+      <HeaderFamily>LlenadoraV2</HeaderFamily>
+      <HeaderName/>
+      <HeaderVersion>2.0</HeaderVersion>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Static">
+    <Member Name="P" Datatype="&quot;UDT_Parametros&quot;" Remanence="Retain" Accessibility="Public">
+      <AttributeList>
+        <BooleanAttribute Name="ExternalAccessible" SystemDefined="true">true</BooleanAttribute>
+        <BooleanAttribute Name="ExternalVisible" SystemDefined="true">true</BooleanAttribute>
+        <BooleanAttribute Name="ExternalWritable" SystemDefined="true">true</BooleanAttribute>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">false</BooleanAttribute>
+      </AttributeList>
+      <Comment>
+        <MultiLanguageText Lang="en-US">Parámetros en uso (editables desde el HMI solo en PARADA/ALARMA)</MultiLanguageText>
+      </Comment>
+      <Sections>
+        <Section Name="None">
+          <Member Name="Pulsos_Por_Hueco" Datatype="DInt"/>
+          <Member Name="Tolerancia_Hueco" Datatype="DInt"/>
+          <Member Name="Pulsos_Entrada_Offset" Datatype="DInt"/>
+          <Member Name="Pulsos_Anticipo_Entrada" Datatype="DInt"/>
+          <Member Name="Error_Max_Vuelta" Datatype="DInt"/>
+          <Member Name="Sobrepaso_Max" Datatype="DInt"/>
+          <Member Name="T_Max_Indexado" Datatype="Time"/>
+          <Member Name="T_Asentar" Datatype="Time"/>
+          <Member Name="T_Asiento_Botellas" Datatype="Time"/>
+          <Member Name="T_Espera_Botella_2" Datatype="Time"/>
+          <Member Name="T_Espera_Grifos" Datatype="Time"/>
+          <Member Name="T_Apertura_Tope" Datatype="Time"/>
+          <Member Name="T_Entrada_Botellas" Datatype="Time"/>
+          <Member Name="T_Transito" Datatype="Time"/>
+          <Member Name="T_Avance_Palas" Datatype="Time"/>
+          <Member Name="T_Inercia_M1" Datatype="Time"><StartValue>T#500MS</StartValue></Member>
+          <Member Name="T_Acum_Arranque" Datatype="Time"/>
+          <Member Name="T_Sin_Botellas" Datatype="Time"/>
+          <Member Name="T_Filtro_FC1" Datatype="Time"/>
+          <Member Name="T_Retardo_Apertura" Datatype="Time"/>
+          <Member Name="Modo_Tope_Cola" Datatype="Int"/>
+          <Member Name="T_Retencion_FC1" Datatype="Time"/>
+          <Member Name="T_Anticipo_Cola" Datatype="Time"/>
+          <Member Name="T_Separacion_Cola" Datatype="Time"/>
+          <Member Name="Vel_M1" Datatype="Int"/>
+          <Member Name="Vel_M2" Datatype="Int"/>
+          <Member Name="Vel_Homing" Datatype="Int"/>
+          <Member Name="Vel_Homing_Lenta" Datatype="Int"/>
+          <Member Name="Vel_Vaciado" Datatype="Int"/>
+          <Member Name="Vel_Jog" Datatype="Int"/>
+          <Member Name="T_Homing_Salida" Datatype="Time"/>
+          <Member Name="T_Busqueda_Lenta" Datatype="Time"/>
+          <Member Name="T_Timeout_Homing" Datatype="Time"/>
+          <Member Name="T_Gracia_Encoder" Datatype="Time"/>
+          <Member Name="T_Ventana_Encoder" Datatype="Time"/>
+          <Member Name="Pulsos_Min_Vivo" Datatype="DInt"/>
+          <Member Name="T_Estab_Grifos" Datatype="Time"/>
+          <Member Name="T_Arranque_Bomba" Datatype="Time"/>
+          <Member Name="T_Acumulacion_Max" Datatype="Time"/>
+          <Member Name="T_Filtro_FC4" Datatype="Time"/>
+          <Member Name="Pulsos_Dosis_1" Datatype="DInt"/>
+          <Member Name="Pulsos_Dosis_2" Datatype="DInt"/>
+          <Member Name="T_Close_Delay_1" Datatype="Time"/>
+          <Member Name="T_Close_Delay_2" Datatype="Time"/>
+          <Member Name="T_Vaciado" Datatype="Time"/>
+          <Member Name="T_Watchdog_HMI" Datatype="Time"/>
+          <Member Name="Formato_Activo" Datatype="Int"/>
+        <Member Name="Precarga_On" Datatype="Bool"/>
+        <Member Name="Vel_Aprox_M2" Datatype="Int"/>
+        <Member Name="Pulsos_Aprox_M2" Datatype="DInt"/>
+        </Section>
+      </Sections>
+    </Member>
+  </Section>
+</Sections></Interface>
+      <IsOnlyStoredInLoadMemory>false</IsOnlyStoredInLoadMemory>
+      <IsWriteProtectedInAS>false</IsWriteProtectedInAS>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>DB_Parametros</Name>
+      <Namespace/>
+      <Number>201</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>en-US</Culture>
+              <Text>Remanente. Valores iniciales = calibración de planta (V1)</Text>
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>en-US</Culture>
+              <Text>Parámetros</Text>
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.GlobalDB>
+</Document>

@@ -1,0 +1,187 @@
+##### 20.Entrada_Botellas
+[Static] Entra1:Bool, Entra2:Bool, Tope:Bool, FC1:Bool, Reposo:Bool, Bloqueo:Bool, EsperaBotellas:Bool, SinBotellas:Bool, AcumPendiente:Bool, FC1Visto:Bool, RetenerMem:Bool, Retener:Bool, RetenerListo:Bool, Separando:Bool, SalioBotella:Bool, Atasco:Bool, TopeAnt:Bool, LoteVaciando:Bool, LoteTerminado:Bool, MemTopeQ:Bool, MemIntroQ:Bool, AvanceListo:Bool, MemHome:Bool, Precarga:Bool, PrecargaOK:Bool, AvPrecarga:Bool, PalasMovido:Bool, TransferenciaDudosa:Bool, Paso:Int, nHuecos:Int, AvanceHuecos:Int, CausaEspera:Int, nVacios:Int, nSinSalida:Int, TON_Tope:TON_TIME, TON_Intro:TON_TIME, TON_Avance:TON_TIME, TON_SinBot:TON_TIME, TON_Retardo:TON_TIME, TON_InerciaM1:TON_TIME, TON_Acum:TON_TIME, TON_EsperaGrifos:TON_TIME, TON_Vacio:TON_TIME, TON_RetFC1:TON_TIME, TON_FC1Libre:TON_TIME, TON_Anticipo:TON_TIME, TON_Separacion:TON_TIME
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[None] PT:Time, ET:Time, IN:Bool, Q:Bool
+[Temp] Permiso:Bool, CierreP:Bool, TransitoP:Bool, TopeBaja:Bool
+
+--- Red 1: FC1, PULSO DE AVANCE, ACUMULACIÓN TRAS EL HOMING E INERCIA DE M1
+    // Como V1 (AcumulandoTrasParada): con referencia nueva, M1 acumula T_Acum_Arranque (con M1 en marcha) antes de la 1ª apertura. Inercia: Q8.5 solo abre con M1 en marcha desde hace T_Inercia_M1.
+  #FC1 S ["DB_IO".E.FC1_Esclusa]
+  TON #TON_FC1Libre: IN=NOT "DB_IO".E.FC1_Esclusa, PT="DB_Parametros".P.T_Filtro_FC1
+  #FC1 R [#TON_FC1Libre.Q]
+  Move Move#46: en=1, in=0, out1=#AvanceHuecos
+  PBox PBox#48: in="DB_Homing_Encoder".HomeOK, bit=#MemHome
+  #AcumPendiente S [P("DB_Homing_Encoder".HomeOK ; mem #MemHome)]
+  TON #TON_Acum: IN=#AcumPendiente AND "DB_IO".S.M1_Marcha, PT="DB_Parametros".P.T_Acum_Arranque
+  #AcumPendiente R [#TON_Acum.Q]
+  TON #TON_InerciaM1: IN="DB_IO".S.M1_Marcha, PT="DB_Parametros".P.T_Inercia_M1
+
+--- Red 2: SIN BOTELLAS: CINTA PARADA (A11) Y ESPERA DE COLA
+    // T_Sin_Botellas en producción sin FC1 → M1 parada y bloqueo; M1 vuelve con FC1 o MARCHA; el bloqueo se quita con FC1 ocupada y M1 en marcha durante T_Retardo_Apertura. V2.10j: el retardo tras SIN BOTELLAS usa T_Acum_Arranque (T_Retardo_Apertura queda sin uso).
+  TON #TON_SinBot: IN="DB_Marcha_Maquina".Produccion AND NOT #FC1 AND NOT #EsperaBotellas, PT="DB_Parametros".P.T_Sin_Botellas
+  #Bloqueo S [#TON_SinBot.Q]
+  #EsperaBotellas S [#TON_SinBot.Q]
+  #EsperaBotellas R [(#FC1 OR "DB_Marcha_Maquina".MarchaPulso OR NOT "DB_Marcha_Maquina".Produccion)]
+  TON #TON_Retardo: IN=#FC1 AND #Bloqueo AND "DB_IO".S.M1_Marcha, PT="DB_Parametros".P.T_Acum_Arranque
+  #Bloqueo R [#TON_Retardo.Q]
+
+--- Red 3: TIEMPOS DE LA ENTRADA
+    // Apertura T_Apertura_Tope. Ventana de 2ª apertura: de T_Entrada_Botellas a T_Transito desde la 1ª apertura. Palas avanza cuando la ventana se ha cerrado y Q8.5 lleva T_Avance_Palas cerrado desde la última apertura (TON_Avance se reinicia en cada apertura).
+  TON #TON_Tope: IN=#Tope, PT="DB_Parametros".P.T_Apertura_Tope
+  PBox PBox#43: in=#TON_Tope.Q, bit=#MemTopeQ
+  #CierreP := P(#TON_Tope.Q ; mem #MemTopeQ)
+  TON #TON_Intro: IN=(#Entra1 OR #Entra2), PT="DB_Parametros".P.T_Transito
+  TON #TON_Avance: IN=(#Entra1 OR #Entra2) AND NOT #Tope, PT="DB_Parametros".P.T_Avance_Palas
+  #AvanceListo := #TON_Intro.Q AND #TON_Avance.Q
+  PBox PBox#60: in=#AvanceListo, bit=#MemIntroQ
+  #TransitoP := P(#AvanceListo ; mem #MemIntroQ)
+
+--- Red 4: Q8.4: RETENCIÓN DE LA COLA
+    // Con Modo_Tope_Cola ≠ 0 y en producción. FC1 (un solo ciclo basta) → T_Retencion_FC1 → retiene, y sigue reteniendo durante la apertura de Q8.5 y T_Separacion_Cola después. Q8.5 solo abre con Q8.4 reteniendo desde hace T_Anticipo_Cola. V2.10j (Sergio): Q8.4 solo retiene con botella en FC1 o con Q8.5 abierto (que no pasen dos). Con FC1 libre y Q8.5 cerrado se suelta enseguida: se quita la retención durante T_Separacion_Cola (sin uso) y un FC1Visto/RetenerMem que quedaba memorizado sin botella (Q8.4 cerrado con la esclusa vacía y Q8.5 sin poder abrir). T_Retencion_FC1 y T_Anticipo_Cola pasan a fijos (100 / 150 ms).
+  #RetenerMem R [(#TON_Separacion.Q OR NOT "DB_Marcha_Maquina".Produccion OR ("DB_Parametros".P.Modo_Tope_Cola == 0))]
+  #FC1Visto R [(#TON_Separacion.Q OR NOT "DB_Marcha_Maquina".Produccion OR ("DB_Parametros".P.Modo_Tope_Cola == 0))]
+  #FC1Visto S [#FC1 AND NOT #RetenerMem AND "DB_Marcha_Maquina".Produccion AND ("DB_Parametros".P.Modo_Tope_Cola <> 0)]
+  TON #TON_RetFC1: IN=#FC1Visto, PT=T#100MS
+  #RetenerMem S [#TON_RetFC1.Q]
+  #FC1Visto R [#TON_RetFC1.Q]
+  TON #TON_Anticipo: IN=#Retener AND NOT #Tope, PT=T#150MS
+  #RetenerListo := (("DB_Parametros".P.Modo_Tope_Cola == 0) OR #TON_Anticipo.Q)
+  #Retener := ("DB_Marcha_Maquina".Produccion AND ("DB_Parametros".P.Modo_Tope_Cola <> 0) AND #RetenerMem OR "DB_Marcha_Maquina".Produccion AND ("DB_Parametros".P.Modo_Tope_Cola <> 0) AND #Tope)
+  #RetenerMem R [NOT #FC1 AND NOT #Tope]
+  #FC1Visto R [NOT #FC1 AND NOT #Tope]
+
+--- Red 5: LOTE DE PRODUCCIÓN
+    // Con LOTE ON: al llegar las introducidas al objetivo Q8.5 deja de abrir y palas avanza en vacío llenando las que quedan; al llegar las producidas al objetivo (o tras 3 avances en vacío sin botellas) LoteTerminado: parada al final del ciclo (10.Marcha_Maquina). RESET LOTE en PARADA.
+  Move Move#52: en="DB_Selectores".P_Reset_Lote AND ("DB_Marcha_Maquina".Estado == 0), in=0, out1="DB_Selectores".Lote_Introducidas, out2="DB_Selectores".Lote_Producidas
+  #LoteTerminado R ["DB_Selectores".P_Reset_Lote AND ("DB_Marcha_Maquina".Estado == 0)]
+  "DB_Selectores".P_Reset_Lote R [1]
+  #LoteVaciando := "DB_Selectores".Sel_Lote AND ("DB_Selectores".Objetivo_Lote > 0) AND ("DB_Selectores".Lote_Introducidas >= "DB_Selectores".Objetivo_Lote)
+  #LoteTerminado S ["DB_Selectores".Sel_Lote AND ("DB_Selectores".Objetivo_Lote > 0) AND ("DB_Selectores".Lote_Producidas >= "DB_Selectores".Objetivo_Lote)]
+  #LoteTerminado S [#LoteVaciando AND (#nVacios >= 3)]
+  #LoteTerminado R [NOT "DB_Selectores".Sel_Lote]
+  Move Move#69: en=NOT #LoteVaciando, in=0, out1=#nVacios
+
+--- Red 6: APERTURAS DE Q8.5
+    // Permiso: producción, referencia, FC1, menos de 2 cargadas, sin llenado listo, sin bloqueo ni acumulación, M1 lanzada (T_Inercia_M1), Q8.4 listo y Q8.5 cerrado. 2ª apertura (sin exigir palas en posición, como V1) antes que la 1ª. 1ª apertura con palas en posición o llegando (Pulsos_Anticipo_Entrada). V2.10i: Permiso exige NOT TransferenciaDudosa; nHuecos < 2 pasa de Permiso a las dos ramas; la 2ª apertura no hereda una precarga; durante el avance de precarga la 1ª apertura exige palas ya en marcha (PalasMovido).
+  #Permiso := "DB_Marcha_Maquina".Produccion AND "DB_Homing_Encoder".HomeOK AND #FC1 AND NOT "DB_Palas".ListoLlenar AND NOT #Bloqueo AND NOT #AcumPendiente AND #TON_InerciaM1.Q AND NOT #Tope AND #RetenerListo AND NOT #LoteVaciando AND NOT #TransferenciaDudosa
+  #Tope S [(#nHuecos < 2) AND NOT #Precarga AND #Permiso AND #Entra1 AND NOT #Entra2 AND (#TON_Intro.ET >= "DB_Parametros".P.T_Entrada_Botellas) AND NOT #TON_Intro.Q]
+  #Entra2 S [(#nHuecos < 2) AND NOT #Precarga AND #Permiso AND #Entra1 AND NOT #Entra2 AND (#TON_Intro.ET >= "DB_Parametros".P.T_Entrada_Botellas) AND NOT #TON_Intro.Q]
+  #Tope S [((#nHuecos < 2) AND NOT #AvPrecarga OR (#nHuecos < 2) AND #PalasMovido) AND #Permiso AND NOT #Entra1 AND "DB_Palas".PermisoEntrada]
+  #Entra1 S [((#nHuecos < 2) AND NOT #AvPrecarga OR (#nHuecos < 2) AND #PalasMovido) AND #Permiso AND NOT #Entra1 AND "DB_Palas".PermisoEntrada]
+
+--- Red 7: V2.10i PRECARGA: 1ª BOTELLA DE LA TANDA SIGUIENTE
+    // Con Precarga_On, la 2ª botella ya cerrada (nHuecos >= 2) y el avance final de palas en marcha (TransitoP ya borró Entra1), Q8.5 abre en el anticipo para dejar la botella de la tanda siguiente en el hueco de entrada. Si palas ya ha llegado no se precarga.
+  #Tope S [#Permiso AND "DB_Parametros".P.Precarga_On AND (#nHuecos >= 2) AND NOT #Entra1 AND NOT #Entra2 AND NOT #Tope AND NOT #Precarga AND NOT #PrecargaOK AND NOT #AvPrecarga AND "DB_Palas".M2_Mover AND "DB_Palas".PermisoEntrada]
+  #Entra1 S [#Permiso AND "DB_Parametros".P.Precarga_On AND (#nHuecos >= 2) AND NOT #Entra1 AND NOT #Entra2 AND NOT #Tope AND NOT #Precarga AND NOT #PrecargaOK AND NOT #AvPrecarga AND "DB_Palas".M2_Mover AND "DB_Palas".PermisoEntrada]
+  #Precarga S [#Permiso AND "DB_Parametros".P.Precarga_On AND (#nHuecos >= 2) AND NOT #Entra1 AND NOT #Entra2 AND NOT #Tope AND NOT #Precarga AND NOT #PrecargaOK AND NOT #AvPrecarga AND "DB_Palas".M2_Mover AND "DB_Palas".PermisoEntrada]
+
+--- Red 8: V2.10i TRANSFERENCIA INTERRUMPIDA (A16)
+    // Antes del cierre: si Q8.5 está abierto y se va a cerrar por PARO/alarma (sin producción), sin referencia o con RESET, no se sabe si la botella ha pasado: se bloquea MARCHA (10.Marcha_Maquina) hasta completar un VACIADO (fin de TON_Vaciado).
+  #TransferenciaDudosa S [(#Tope AND NOT "DB_Marcha_Maquina".Produccion OR #Tope AND NOT "DB_Homing_Encoder".HomeOK OR #Tope AND "DB_Marcha_Maquina".ResetP)]
+  #TransferenciaDudosa R ["DB_Marcha_Maquina".TON_Vaciado.Q]
+
+--- Red 9: CIERRE DE Q8.5, BOTELLA CARGADA Y SEPARACIÓN
+    // Cierre por tiempo, fuera de producción, sin referencia o con reset. Cada cierre cuenta una botella cargada. M1 no se para (Q8.4 retiene la cola).
+  #Tope R [(#CierreP OR NOT "DB_Marcha_Maquina".Produccion OR NOT "DB_Homing_Encoder".HomeOK OR "DB_Marcha_Maquina".ResetP)]
+  #TopeBaja := NOT #Tope AND #TopeAnt
+  Add Add#56: en=#TopeBaja, in1=#nHuecos, in2=1, out=#nHuecos
+  #Separando S [#TopeBaja]
+  Add Add#63: en=#TopeBaja AND "DB_Selectores".Sel_Lote AND "DB_Marcha_Maquina".Produccion AND "DB_Homing_Encoder".HomeOK AND NOT "DB_Marcha_Maquina".ResetP, in1="DB_Selectores".Lote_Introducidas, in2=1, out="DB_Selectores".Lote_Introducidas
+  TON #TON_Separacion: IN=#Separando, PT="DB_Parametros".P.T_Separacion_Cola
+  #Separando R [#TON_Separacion.Q]
+
+--- Red 10: V2.10i PRECARGA CONFIRMADA O ANULADA
+    // Cierre normal de la apertura de precarga (misma condición que el contador de lote) → PrecargaOK. Cierre no normal → se anula la precarga sin confirmarla (ver A16).
+  #PrecargaOK S [#TopeBaja AND #Precarga AND "DB_Marcha_Maquina".Produccion AND "DB_Homing_Encoder".HomeOK AND NOT "DB_Marcha_Maquina".ResetP]
+  #Precarga R [(#TopeBaja AND #Precarga AND NOT "DB_Marcha_Maquina".Produccion OR #TopeBaja AND #Precarga AND NOT "DB_Homing_Encoder".HomeOK OR #TopeBaja AND #Precarga AND "DB_Marcha_Maquina".ResetP)]
+
+--- Red 11: AVISO A06: LA BOTELLA NO SALE
+    // Solo informativo: con Q8.4 en uso, 3 aperturas seguidas sin que FC1 se libere → A06 (se borra en cuanto sale una). V2.10j: la salida se detecta con la señal directa de FC1 durante la apertura (con la filtrada, si la botella libraba FC1 a menos de T_Filtro_FC1 del cierre contaba como no salida: A06 falso).
+  #SalioBotella S [#Tope AND NOT "DB_IO".E.FC1_Esclusa]
+  Move Move#49: en=#TopeBaja AND #SalioBotella, in=0, out1=#nSinSalida
+  Add Add#53: en=#TopeBaja AND NOT #SalioBotella AND (#nSinSalida < 3), in1=#nSinSalida, in2=1, out=#nSinSalida
+  #SalioBotella R [#TopeBaja]
+  Move Move#59: en=(("DB_Parametros".P.Modo_Tope_Cola == 0) OR NOT "DB_Homing_Encoder".HomeOK), in=0, out1=#nSinSalida
+  #TopeAnt := #Tope
+
+--- Red 12: TRÁNSITO: AVANCE DE PALAS
+    // Palas avanza 1 hueco (o 2 si hubo 2ª apertura) al cerrarse la ventana y pasar T_Avance_Palas desde el último cierre de Q8.5. Lote vaciando (sin entrada): con palas en posición y menos de 2 huecos avanzados desde el último llenado, tras T_Avance_Palas completa el avance hasta 2 huecos (nHuecos cuenta los huecos avanzados: nunca se llena dos veces la misma botella). V2.10i: la apertura de precarga no pide avance; el avance en vacío del lote no actúa durante el avance de precarga; con TransferenciaDudosa no hay avances de entrada.
+  Move Move#61: en=#TransitoP AND #Entra2 AND NOT #Precarga AND NOT #TransferenciaDudosa, in=2, out1=#AvanceHuecos
+  Move Move#65: en=#TransitoP AND #Entra1 AND NOT #Entra2 AND NOT #Precarga AND NOT #TransferenciaDudosa, in=1, out1=#AvanceHuecos
+  #Entra1 R [#TransitoP]
+  #Entra2 R [#TransitoP]
+  Move Move#70: en="DB_Llenado".FinPulso, in=0, out1=#nVacios
+  TON #TON_Vacio: IN=#LoteVaciando AND NOT #LoteTerminado AND "DB_Marcha_Maquina".Produccion AND "DB_Palas".EnPosicion AND ("DB_Llenado".Paso == 0) AND NOT #Entra1 AND NOT #Tope AND (#nHuecos < 2) AND NOT #AvPrecarga AND NOT #TransferenciaDudosa, PT="DB_Parametros".P.T_Avance_Palas
+  Add Add#84: en=#TON_Vacio.Q AND NOT "DB_IO".E.FC2_Grifo1 AND NOT "DB_IO".E.FC3_Grifo2, in1=#nVacios, in2=1, out=#nVacios
+  Sub Sub#86: en=#TON_Vacio.Q, in1=2, in2=#nHuecos, out=#AvanceHuecos
+  Move Move#87: en=#TON_Vacio.Q, in=2, out1=#nHuecos
+
+--- Red 13: V2.10i FIN DE LA APERTURA DE PRECARGA
+    // Detrás de los Move de AvanceHuecos (que ya han visto Precarga = 1): el tránsito de la precarga termina sin avance.
+  #Precarga R [#TransitoP]
+
+--- Red 14: BOTELLAS CARGADAS A CERO
+    // Como V1: 2 cargadas en posición sin FC2/FC3 durante T_Espera_Grifos; llenado terminado. Sin referencia se anula todo (un PARO no borra nada).
+  TON #TON_EsperaGrifos: IN=(#nHuecos >= 2) AND "DB_Palas".EnTolerancia AND NOT #Entra1 AND NOT "DB_Palas".FC2Visto AND NOT "DB_Palas".FC3Visto AND NOT "DB_IO".E.FC2_Grifo1 AND NOT "DB_IO".E.FC3_Grifo2, PT="DB_Parametros".P.T_Espera_Grifos
+  Move Move#55: en=(#TON_EsperaGrifos.Q OR "DB_Llenado".FinPulso), in=0, out1=#nHuecos
+  Move Move#57: en=NOT "DB_Homing_Encoder".HomeOK, in=0, out1=#nHuecos
+  Move Move#58: en=NOT "DB_Homing_Encoder".HomeOK, in=0, out1=#AvanceHuecos
+  #Entra1 R [NOT "DB_Homing_Encoder".HomeOK]
+  #Entra2 R [NOT "DB_Homing_Encoder".HomeOK]
+  #Tope R [NOT "DB_Homing_Encoder".HomeOK]
+  #AcumPendiente R [NOT "DB_Homing_Encoder".HomeOK]
+
+--- Red 15: V2.10i CONSUMO DE LA PRECARGA
+    // Detrás del nHuecos := 0: con la botella precargada en el hueco de entrada, fin de llenado (o tanda descartada) → la precarga cuenta como 1ª botella de la tanda nueva y palas avanza 1 hueco. Un solo pulso: PrecargaOK se borra en el mismo rung.
+  Move Move#39: en=(#TON_EsperaGrifos.Q OR "DB_Llenado".FinPulso) AND #PrecargaOK AND NOT #TransferenciaDudosa, in=1, out1=#nHuecos
+  Move Move#45: en=(#TON_EsperaGrifos.Q OR "DB_Llenado".FinPulso) AND #PrecargaOK AND NOT #TransferenciaDudosa, in=1, out1=#AvanceHuecos
+  #AvPrecarga S [(#TON_EsperaGrifos.Q OR "DB_Llenado".FinPulso) AND #PrecargaOK AND NOT #TransferenciaDudosa]
+  #PalasMovido R [(#TON_EsperaGrifos.Q OR "DB_Llenado".FinPulso) AND #PrecargaOK AND NOT #TransferenciaDudosa]
+  #PrecargaOK R [(#TON_EsperaGrifos.Q OR "DB_Llenado".FinPulso) AND #PrecargaOK AND NOT #TransferenciaDudosa]
+
+--- Red 16: V2.10i ACUSE DEL AVANCE DE PRECARGA
+    // PalasMovido: palas ha arrancado en automático. Llegada (EnPosicion) después de arrancar → fin del avance. Sin referencia se anula todo (como nHuecos). Un PARO no borra nada.
+  #PalasMovido S [#AvPrecarga AND "DB_Palas".M2_Mover AND "DB_IO".S.M2_Marcha]
+  #AvPrecarga R [#AvPrecarga AND #PalasMovido AND "DB_Palas".EnPosicion]
+  #PalasMovido R [#AvPrecarga AND #PalasMovido AND "DB_Palas".EnPosicion]
+  #Precarga R [NOT "DB_Homing_Encoder".HomeOK]
+  #PrecargaOK R [NOT "DB_Homing_Encoder".HomeOK]
+  #AvPrecarga R [NOT "DB_Homing_Encoder".HomeOK]
+  #PalasMovido R [NOT "DB_Homing_Encoder".HomeOK]
+
+--- Red 17: ESTADO Y DIAGNÓSTICO PARA EL HMI
+    // CausaEspera: la condición que falta para abrir Q8.5 (la última rama que se cumple manda).
+  #Reposo := NOT #Tope
+  #SinBotellas := #EsperaBotellas
+  #Atasco := (#nSinSalida >= 3)
+  Move Move#82: en=1, in=0, out1=#Paso
+  Move Move#83: en=1, in=0, out1=#CausaEspera
+  Move Move#85: en=#Entra1, in=1, out1=#Paso
+  Move Move#87: en=#Entra2, in=2, out1=#Paso
+  Move Move#89: en=NOT "DB_Palas".PermisoEntrada, in=9, out1=#CausaEspera
+  Move Move#91: en=NOT #RetenerListo, in=8, out1=#CausaEspera
+  Move Move#93: en=NOT #TON_InerciaM1.Q, in=11, out1=#CausaEspera
+  Move Move#95: en=#AcumPendiente, in=7, out1=#CausaEspera
+  Move Move#97: en=#Bloqueo, in=6, out1=#CausaEspera
+  Move Move#99: en="DB_Palas".ListoLlenar, in=5, out1=#CausaEspera
+  Move Move#101: en=(#nHuecos >= 2), in=4, out1=#CausaEspera
+  Move Move#103: en=NOT #FC1, in=3, out1=#CausaEspera
+  Move Move#107: en=(#Entra1 OR #Tope), in=10, out1=#CausaEspera
+  Move Move#109: en=NOT "DB_Homing_Encoder".HomeOK, in=2, out1=#CausaEspera
+  Move Move#111: en=#LoteVaciando, in=12, out1=#CausaEspera
+  Move Move#113: en=NOT "DB_Marcha_Maquina".Produccion, in=1, out1=#CausaEspera
+
+--- Red 18: V2.10i PASO 3 DURANTE EL AVANCE DE PRECARGA
+    // Detrás de los Move de Paso: durante el avance de precarga Paso = 3, así Palas.Cargadas cae y no se puede volver a llenar la misma tanda.
+  Move Move#25: en=#AvPrecarga, in=3, out1=#Paso

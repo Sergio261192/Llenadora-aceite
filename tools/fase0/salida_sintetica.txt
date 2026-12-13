@@ -1,0 +1,26 @@
+Trazas: 40
+Resolución real (separación media entre muestras): 5.5 ms (mín 5.4, máx 5.7)
+
+Calibración α, P0 con 20 trazas (C1,C2); evaluación con 20 trazas distintas.
+  ajuste: α=0.45  P0=+0.10 bar
+
+Error de predicción del siguiente pulso (fuera de muestra), en ml equivalentes:
+  B    estable  n=100  sesgo=-0.14 ml  desv=0.09  p50=0.13  p95=0.33  peor=0.38
+  B    rampa    n= 60  sesgo=-0.57 ml  desv=0.14  p50=0.62  p95=0.75  peor=0.75
+  B    E2       n=  7  sesgo=+0.06 ml  desv=0.11  p50=0.09  p95=0.16  peor=0.24
+  B    todo     n=167  sesgo=-0.29 ml  desv=0.24  p50=0.19  p95=0.72  peor=0.75
+  B+P  estable  n=100  sesgo=+0.02 ml  desv=0.08  p50=0.06  p95=0.16  peor=0.19
+  B+P  rampa    n= 60  sesgo=+0.04 ml  desv=0.08  p50=0.06  p95=0.20  peor=0.21
+  B+P  E2       n=  7  sesgo=+0.04 ml  desv=0.07  p50=0.04  p95=0.10  peor=0.16
+  B+P  todo     n=167  sesgo=+0.03 ml  desv=0.08  p50=0.05  p95=0.16  peor=0.21
+
+Pesadas con traza (volumen = peso/densidad):
+  C1: n=10 media=504.7 ml desv=0.36
+  C2: n=10 media=508.3 ml desv=0.31
+  C3: n=10 media=499.4 ml desv=0.26
+  C4: n=10 media=500.3 ml desv=0.34
+  T_cola único (ajustado con C1,C2): 43 ms
+    C3: residuo con T_cola único = media +0.09 ml, desv 0.06  (≈0 → H1 explica; sesgo → H4/H5)
+    C4: residuo con T_cola único = media +0.09 ml, desv 0.06  (≈0 → H1 explica; sesgo → H4/H5)
+
+Go/no-go orientativo: comparar p95 y peor de B y B+P en «rampa» y «E2»; B+P solo si mejora claramente sin empeorar «estable».

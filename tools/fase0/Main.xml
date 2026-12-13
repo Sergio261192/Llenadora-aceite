@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V19" />
+  <SW.Blocks.OB ID="0">
+    <AttributeList>
+<AutoNumber>false</AutoNumber>
+<HeaderAuthor>Claude</HeaderAuthor><HeaderFamily>LlenadoraV2</HeaderFamily><HeaderName /><HeaderVersion>2.0</HeaderVersion>
+<Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Temp" />
+  <Section Name="Constant" />
+</Sections></Interface>
+<IsIECCheckEnabled>false</IsIECCheckEnabled><MemoryLayout>Optimized</MemoryLayout>
+<Name>Main</Name><Namespace />
+<Number>1</Number><ProgrammingLanguage>LAD</ProgrammingLanguage>
+<SecondaryType>ProgramCycle</SecondaryType>
+<SetENOAutomatically>false</SetENOAutomatically>
+    </AttributeList>
+    <ObjectList>
+<MultilingualText ID="1" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="2" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Orden fijo de ejecución: entradas, protección de parámetros, funcionamiento de la máquina, alarmas y salidas. Cada red llama a un bloque; el número del bloque indica su zona (01 alarmas, 05 entradas, 10..40 funcionamiento, 50 salidas, 60 parámetros, 90 auxiliares).</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+<SW.Blocks.CompileUnit ID="3" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="05.Entradas" BlockType="FC"></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="22"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="4" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="5" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Copia de las entradas físicas (E_...) a DB_IO.E. Es el único sitio del programa que lee las %I.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="6" CompositionName="Title"><ObjectList><MultilingualTextItem ID="7" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>ENTRADAS</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="8" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="60.Proteger_Parametros" BlockType="FC"></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="22"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="9" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="A" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Con la máquina en marcha DB_Parametros no se puede cambiar desde el panel (se restaura de la copia). Usa el estado del final del ciclo anterior.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="B" CompositionName="Title"><ObjectList><MultilingualTextItem ID="C" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>PROTECCIÓN DE PARÁMETROS</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="D" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="10.Marcha_Maquina" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Marcha_Maquina" /></Instance></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="E" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="F" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>PARADA, HOMING, POSICIONANDO, PRODUCCIÓN, PARANDO, VACIADO, ALARMA y EMERGENCIA.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="10" CompositionName="Title"><ObjectList><MultilingualTextItem ID="11" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>MARCHA MÁQUINA (ESTADO GENERAL)</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="12" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="15.Homing_Encoder" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Homing_Encoder" /></Instance></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="13" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="14" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Busca la referencia de palas y vigila que el encoder cuente con M2 en marcha.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="15" CompositionName="Title"><ObjectList><MultilingualTextItem ID="16" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>HOMING Y VIGILANCIA DEL ENCODER</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="17" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="20.Entrada_Botellas" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Entrada_Botellas" /></Instance></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="18" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="19" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Esclusa de una botella: Q8.4 retiene la cola, Q8.5 deja pasar una botella a palas; cinta M1 sin botellas.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="1A" CompositionName="Title"><ObjectList><MultilingualTextItem ID="1B" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>ENTRADA DE BOTELLAS (Q8.4 TOPE DE COLA + Q8.5 TOPE DE PASO)</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="1C" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="25.Palas" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Palas" /></Instance></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="1D" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="1E" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Calcula el hueco objetivo y da la orden de marcha de M2.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="1F" CompositionName="Title"><ObjectList><MultilingualTextItem ID="20" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>POSICIONADO DE PALAS</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="21" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="30.Llenado" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Llenado" /></Instance></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="22" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="23" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Secuencia de llenado y llamada al dosificado (sin cambios).</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="24" CompositionName="Title"><ObjectList><MultilingualTextItem ID="25" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LLENADO (INCLUYE Dosificado_FB)</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="26" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="40.Ajuste_Formatos" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Ajuste_Formatos" /></Instance></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="27" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="28" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Jog, purga, capturas, carga y guarda de formatos, vigilancia del panel.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="29" CompositionName="Title"><ObjectList><MultilingualTextItem ID="2A" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>AJUSTE, FORMATOS Y WATCHDOG DEL PANEL</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="2B" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="01.Alarmas" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Alarmas" /></Instance></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="2C" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="2D" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Alarmas Al_1_n (nivel 1 y avisos), piloto del HMI y lista de alarmas activas.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="2E" CompositionName="Title"><ObjectList><MultilingualTextItem ID="2F" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>ALARMAS</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="30" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="50.Salidas" BlockType="FC"></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="22"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="31" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="32" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Enclavamientos finales y escritura de las salidas físicas (S_...).</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="33" CompositionName="Title"><ObjectList><MultilingualTextItem ID="34" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>SALIDAS</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<SW.Blocks.CompileUnit ID="35" CompositionName="CompileUnits"><AttributeList><NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+  <Parts>
+    <Call UId="21"><CallInfo Name="Registro_Fase0" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="DB_Registro_Fase0" /></Instance><Parameter Name="Borrar" Section="Input" Type="Bool" /></CallInfo></Call>
+  </Parts>
+  <Wires>
+    <Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire>
+  </Wires>
+</FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="36" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="37" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Solo lee: registra el final de cada llenado (pulsos, step, presión, cierre). No interviene en la máquina. Se quita al acabar la Fase 0.</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><MultilingualText ID="38" CompositionName="Title"><ObjectList><MultilingualTextItem ID="39" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>REGISTRO FASE 0 (DIAGNÓSTICO, ISSUE #10)</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit>
+<MultilingualText ID="3A" CompositionName="Title"><ObjectList><MultilingualTextItem ID="3B" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Main Program Sweep (Cycle)</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+    </ObjectList>
+  </SW.Blocks.OB>
+</Document>
