@@ -59,18 +59,19 @@ try {
     "Copia de seguridad: $bk" | Out-File -LiteralPath $log -Append -Encoding UTF8
 
     # Importar PLC
-    function Imp($i, $coleccion) { Write-Host "Importando $($i.Tipo) $($i.Nombre)..."; [void]$coleccion.Import([System.IO.FileInfo]$i.Archivo, $ov) }
-    foreach ($i in $items | Where-Object Tipo -eq 'UDT') { Imp $i $(if ($i.Destino) { $i.Destino.Types } else { $plc.TypeGroup.Types }) }
-    foreach ($i in $items | Where-Object Tipo -eq 'TablaPLC') { Imp $i $(if ($i.Destino) { $i.Destino.TagTables } else { $plc.TagTableGroup.TagTables }) }
-    foreach ($i in $items | Where-Object Tipo -eq 'Bloque') { Imp $i $(if ($i.Destino) { $i.Destino.Blocks } else { $plc.BlockGroup.Blocks }) }
+    # Se pasa el GRUPO y el nombre de la coleccion: si se pasara la coleccion, PowerShell la desenrolla en sus elementos
+    function Imp($i, $grupo, $col) { Write-Host "Importando $($i.Tipo) $($i.Nombre)..."; [void]$grupo.$col.Import([System.IO.FileInfo]$i.Archivo, $ov) }
+    foreach ($i in $items | Where-Object Tipo -eq 'UDT') { Imp $i $(if ($i.Destino) { $i.Destino } else { $plc.TypeGroup }) 'Types' }
+    foreach ($i in $items | Where-Object Tipo -eq 'TablaPLC') { Imp $i $(if ($i.Destino) { $i.Destino } else { $plc.TagTableGroup }) 'TagTables' }
+    foreach ($i in $items | Where-Object Tipo -eq 'Bloque') { Imp $i $(if ($i.Destino) { $i.Destino } else { $plc.BlockGroup }) 'Blocks' }
     "`nCompilacion:" | Out-File -LiteralPath $log -Append -Encoding UTF8
     $errTotal += Compilar $plc $log
 
     # Importar HMI (despues de compilar el PLC: las variables HMI apuntan a los DB)
     if ($hmi -and $errTotal -eq 0) {
-        foreach ($i in $items | Where-Object Tipo -eq 'TablaHMI') { Imp $i $hmi.TagFolder.TagTables }
-        foreach ($i in $items | Where-Object Tipo -eq 'Lista') { Imp $i $hmi.TextLists }
-        foreach ($i in $items | Where-Object Tipo -eq 'Pantalla') { Imp $i $hmi.ScreenFolder.Screens }
+        foreach ($i in $items | Where-Object Tipo -eq 'TablaHMI') { Imp $i $hmi.TagFolder 'TagTables' }
+        foreach ($i in $items | Where-Object Tipo -eq 'Lista') { Imp $i $hmi 'TextLists' }
+        foreach ($i in $items | Where-Object Tipo -eq 'Pantalla') { Imp $i $hmi.ScreenFolder 'Screens' }
         $errTotal += Compilar $hmi $log
     }
 
