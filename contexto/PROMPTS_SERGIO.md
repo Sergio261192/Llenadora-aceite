@@ -34,3 +34,6 @@ Lo que Sergio ha pedido a lo largo del proyecto. Las citas entre comillas son te
 ## 13/12/2026 — Este repositorio
 - "Crea un nuevo proyecto en Claude CODE que se encargue de la gestión de este proyecto. Dale todos los prompts y contexto resumido que te he enviado en esta conversación para llegar a la versión actual. Ya sabes que es importante seguir la estructura del proyecto flowpack y que el funcionamiento de hasta ahora mismo es ideal. Llama al proyecto Llenadora de aceite"
 - Repo nuevo en GitHub. Estructura: la de la flowpack; si no está disponible, tomarla del portátil cuando esté conectado.
+
+## 13/12/2026 — Issue #3 (dosificado autoajustado)
+- "Otra tarea sería la optimización del programa de llenado para que se auto ajuste según el caudal que esté pasando por los grifos (revisa todas las ideas que plasmamos en esta conversación sobre este tema y pon la tarea al proyecto creado en code)"

@@ -22,7 +22,7 @@
 - Última revisión de ChatGPT (07/11/2026 09:45, Issue #12 del repo anterior): **FAIL mantenido**. 3 HIGH y varios MEDIUM abiertos (`OPEN_QUESTIONS.md` §1). Etiquetas: `audit-fail`, `needs-sergio`.
 - Como la máquina funciona bien, los hallazgos se revisan con Sergio uno a uno antes de tocar nada.
 
-## Dosificado (LLENADORA-001)
+## Dosificado (LLENADORA-001, Issue #3)
 - En pausa. V2.11 (dosis en ml, cierre por caudal) diseñada pero con FAIL de auditoría; no cargada. Próximo paso: Fase 0 de medida (`tests/FASE0_MEDIDA.md`).
 
 ## Próxima acción
